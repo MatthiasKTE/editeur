@@ -2719,18 +2719,26 @@ function finForfaits(X){
     else{const v=ms2.map(m=>+X.sx.mois[m][k]||0);f[k]=v.length?Math.round(v.reduce((a,b)=>a+b,0)/v.length):0;src[k]=v.length?`moyenne Sorex ${ms2.length} mois`:'—'}}
   return{f,src};
 }
+/* Factures fournisseurs rattachées à une affaire (table Factures fournisseurs) : comptées en achats dans la situation,
+   quelle que soit la catégorie de la dépense Axonaut (ex. sous-traitance classée « Investissements & maintenance »). 30/11/2026 */
+const finRefN=s=>String(s||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+function finDepAffaires(){const m=new Map();
+  for(const r of S.rows[MODS.ffact?.t]||[]){const a=(txt(r['N° affaire'])+' '+txt(r.Affaire)).match(/D\d{6}/);if(!a)continue;
+    if(r['ID Axonaut'])m.set('id:'+String(r['ID Axonaut']).trim(),a[0]);const n=finRefN(r['N° facture']);if(n)m.set('ref:'+n,a[0])}
+  return m}
 /* Situation estimée d'un mois (méthode Akteev) */
 function finSituation(X,m,FF){
-  const d=X.D[m]||[],ca=X.caM(m);
-  const achD=d.filter(x=>FIN_ACHATS.has(x.cat)&&!x.chine).reduce((s,x)=>s+x.ht,0);
+  const d=X.D[m]||[],ca=X.caM(m),DA=finDepAffaires(),aff=x=>DA.get('id:'+x.id)||DA.get('ref:'+finRefN(x.ref));
+  const achD=d.filter(x=>!x.chine&&(FIN_ACHATS.has(x.cat)||aff(x))).reduce((s,x)=>s+x.ht,0);
+  const achAff=d.filter(x=>!x.chine&&!FIN_ACHATS.has(x.cat)&&aff(x)).reduce((s,x)=>s+x.ht,0);
   const chine=((X.tr?.chine||{})[m]||[]).reduce((s,x)=>s+(+x[1]||0),0);
   // charges externes : factures du mois (petits investissements / entretien compris), loyer au forfait (Immomeca facture irrégulièrement)
-  const estInv=x=>x.cat==='Investissements & maintenance'&&x.ht>=FIN_INVEST_MIN;
-  const chextF=d.filter(x=>!FIN_LOYER.test(x.four)&&(FIN_CHEXT.has(x.cat)||(x.cat==='Investissements & maintenance'&&!estInv(x)))).reduce((s,x)=>s+x.ht,0);
+  const estInv=x=>!aff(x)&&x.cat==='Investissements & maintenance'&&x.ht>=FIN_INVEST_MIN;
+  const chextF=d.filter(x=>!aff(x)&&!FIN_LOYER.test(x.four)&&(FIN_CHEXT.has(x.cat)||(x.cat==='Investissements & maintenance'&&!estInv(x)))).reduce((s,x)=>s+x.ht,0);
   const chext=chextF+FF.f.loyer;
   const inv=d.filter(x=>!FIN_LOYER.test(x.four)&&estInv(x)).reduce((s,x)=>s+x.ht,0);
   const f=FF.f,v={ca,achats:achD+chine,chext,impots:f.impots,perso:f.perso,dot:f.dot,fin:f.fin,exc:f.exc};
-  return finCalc(v,{achD,chine,inv,chextF,nbD:d.length,nbF:(X.F[m]||[]).length,chineConnue:!!X.tr&&m>=(X.tr.premiereOperation||'').slice(0,7)});
+  return finCalc(v,{achD,achAff,chine,inv,chextF,nbD:d.length,nbF:(X.F[m]||[]).length,chineConnue:!!X.tr&&m>=(X.tr.premiereOperation||'').slice(0,7)});
 }
 function finCalc(v,det){
   const o={...v};o.marge=o.ca-o.achats;o.va=o.marge-o.chext;o.ebe=o.va-o.impots-o.perso;o.rexp=o.ebe-o.dot;o.rcour=o.rexp+o.fin;o.net=o.rcour+o.exc;
@@ -3458,7 +3466,7 @@ async function finEcrire(cle,obj){
 }
 /* Fige la situation estimée d'un mois (appelé par le bouton et par la tâche planifiée du 10 du mois). */
 async function finFiger(m){
-  await Promise.all([charger(T_STATS,true),charger(MODS.clients.t).catch(()=>[]),charger(MODS.commandes.t).catch(()=>[])]);
+  await Promise.all([charger(T_STATS,true),charger(MODS.ffact.t).catch(()=>[]),charger(MODS.clients.t).catch(()=>[]),charger(MODS.commandes.t).catch(()=>[])]);
   const X=finDonnees();if(!X.F[m])throw new Error('aucune donnée Axonaut pour '+m);
   const FF=finForfaits(X),s=finSituation(X,m,FF),lignes={};for(const[k]of FIN_LIGNES)lignes[k]=Math.round((+s[k]||0)*100)/100;
   const obj={m,le:new Date().toISOString(),par:MOI?titre(MODS.referents.t,(S.rows[MODS.referents.t]||[]).find(r=>r.id===MOI)):'',lignes,det:s.det,forfaits:FF,
