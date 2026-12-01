@@ -3334,7 +3334,7 @@ function dessinerFinance(){
   const resteAn=CM.L.filter(o=>o.mFact<=`${an}-12`).reduce((s,o)=>s+o.reste,0),prevAn=ytd+resteAn;
   const TR=finTreso(X,CM,FF);
   const CPT=FIN_MODE==='compta';
-  const ong=CPT?[['ca','CA réalisé et comparatif N-1'],['situ','Situation mensuelle']]:[['prev','CA prévisionnel'],['treso','Trésorerie prévisionnelle'],['seuil','Seuil de rentabilité'],['maff','Marge par affaire'],['mcli','Marge par client']];
+  const ong=CPT?[['ca','CA réalisé et comparatif N-1'],['situ','Situation mensuelle']]:[['prev','CA prévisionnel'],['treso','Trésorerie prévisionnelle'],['seuil','Seuil de rentabilité'],['maff','Marge par affaire'],['mcli','Marge par client'],['act','CA par activité']];
   const o=ong.some(x=>x[0]===FINV.o)?FINV.o:ong[0][0];
   let h=CPT?`<div class="entete"><h1>Comptabilité</h1><span class="sous">${o==='ca'?'CA réalisé et comparatif N-1':'Situation mensuelle'} · Axonaut mis à jour le ${dtfr(X.maj)||'—'}${X.sx?` · dernière situation Sorex : fin ${MOIS_LONG(X.sx.dernier)}`:''}</span>
     <div class="act"><button class="btn ${FINV.perso?'p':''}" id="fiPerso">${FINV.perso?'✓ Terminer':ico('crayon')+'Personnaliser la page'}</button><button class="btn" id="fiMaj">${ico('cal')}Recharger</button></div></div>
@@ -3440,12 +3440,14 @@ function dessinerFinance(){
   }
   if(o==='seuil')h+=finVueSeuil(X,mc);
   if(o==='maff'||o==='mcli')h+=finVueMarge(X,o);
+  if(o==='act')h+=finVueActivite(X);
   h+='</div>';
   $('main').innerHTML=h;
   finWidgets(o);
   $('fiPerso').onclick=()=>{const fin=FINV.perso;FINV.perso=!fin;ls.set('fin',FINV);dessinerFinance();if(fin)finSauverDispo()};
   if(o==='seuil')finBrancherSeuil();
   if(o==='maff'||o==='mcli')finBrancherMarge(o);
+  if(o==='act')finBrancherActivite();
   document.querySelectorAll('#main tr[data-h]').forEach(tr=>tr.onclick=()=>location.hash=tr.dataset.h);
   if(CPT)cpBrancherOnglets();
   document.querySelectorAll('.onglets button[data-o],.kpi[data-o]').forEach(b=>b.onclick=()=>{const k=b.dataset.o;
@@ -3494,6 +3496,84 @@ const FIN_FIXES_DEF=[
  ['Carte bancaire (carburant, petites fournitures)',1459,'estimé'],['Véhicules (entretien, péages)',605,'estimé'],
  ['Téléphonie, informatique (Koesio…)',255,'estimé'],['Frais bancaires, intérêts et garantie PGE',410,'fixe'],['Dotations aux amortissements (moyenne Sorex 2026)',6915,'fixe']];
 const finFixes=X=>(Array.isArray(X.pa.fixes)&&X.pa.fixes.length?X.pa.fixes:FIN_FIXES_DEF.map(([l,m,t])=>({l,m,t})));
+/* ---------- CA par activité : fraisage, tournage, Chine (01/12/2026) ----------
+   Par affaire : part Chine = achats chez des fournisseurs chinois ÷ (achats Chine + achats France), répartie entre fournisseurs
+   chinois selon leurs achats ; le reste = activité KTE de l'affaire : choix enregistré (FIN-ACTIV) > tâches atelier
+   (Fraisage / Tournage) > « À classer ». Achats par fournisseur = max(achats Axonaut, factures fournisseurs, CF Akteev EUR). */
+const ACT_LIB={F:'Fraisage',T:'Tournage',C:'Chine',X:'À classer'};
+const actMot=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[^a-z0-9 ]/g,' ').split(/\s+/).filter(w=>w.length>2&&!['dongguan','shenzhen','ningbo','xiamen','co','ltd','tool','and','die','precision','metal','the','technology','industrial','international','trading','limited','sas','sarl','ste','groupe'].includes(w))[0]||'';
+function actDonnees(X){
+  const FO=S.rows[MODS.fournisseurs.t]||[],CHN=new Map();
+  for(const f of FO)if(estChine(f))CHN.set(actMot(txt(f.Nom)),txt(f.Nom));
+  [['nuoge','Rogle'],['rogle','Rogle'],['kingvow','Kingvow'],['tengkoo','Tengkoo'],['ruichi','Ruichi']].forEach(([k,v])=>{if(!CHN.has(k))CHN.set(k,v)});
+  const logist=/logisti|express|dhl|fedex|ups\b|freight|transport/i;
+  const chinois=n=>{if(logist.test(n))return null;const k=actMot(n);if(CHN.has(k))return CHN.get(k);if(/dongguan|shenzhen|ningbo|xiamen|guangdong|suzhou|co\.?,?\s*ltd/i.test(n))return n.replace(/(DONGGUAN|SHENZHEN|CO\.?,?LTD|TOOL AND DIE|PRECISION|METAL|TECHNOLOGY)/gi,'').replace(/\s+/g,' ').trim()||n;return null};
+  const SD=statsDonnees(),A={},add=(aff,four,ht,src)=>{if(!/^D\d{6}$|^\d{5}$/.test(aff||'')||!ht)return;const ch=chinois(four),k=ch?'C:'+ch:'FR:'+actMot(four);const a=A[aff]||(A[aff]={});const x=a[k]||(a[k]={ch,ax:0,ff:0,cf:0});x[src]+=ht};
+  for(const x of SD.A)add(x.aff,x.four,x.ht,'ax');
+  for(const r of S.rows[MODS.ffact?.t]||[]){if(txt(r.Devise)&&!/EUR/i.test(txt(r.Devise)))continue;const aff=(txt(r['N° affaire']).match(/D\d{6}/)||[])[0];add(aff,txt(r.Fournisseur)||txt(r['Fournisseur lu']),+r['Montant HT']||0,'ff')}
+  for(const c of S.rows[MODS.cf.t]||[]){if(/annul/i.test(txt(c.Statut))||(txt(c.Devise)&&!/EUR/i.test(txt(c.Devise))))continue;const affs=(c.Affaire||[]).map(x=>finCle(x.value)).filter(Boolean);
+    const tot=+String(txt(c.Total)).replace(/\s/g,'').replace(',','.').replace(/[^\d.-]/g,'')||0;for(const a of affs)add(a,txt(c.Fournisseur),tot/affs.length,'cf')}
+  const TA={};for(const t of S.rows[MODS.taches.t]||[]){const s=[txt(t.Libellé),txt(t.Tâche),txt(t.Affaire)].join(' ');const a=(s.match(/D\d{6}/)||[])[0];if(!a)continue;const z=TA[a]||(TA[a]=new Set());if(/fraisage/i.test(s))z.add('F');if(/tournage/i.test(s))z.add('T')}
+  const CH=X.sp['FIN-ACTIV']?.v||{};
+  const aff=k=>{const a=A[k]||{};let ch=0,fr=0;const four={};for(const x of Object.values(a)){const v=Math.max(x.ax,x.ff,x.cf);if(x.ch){ch+=v;four[x.ch]=(four[x.ch]||0)+v}else fr+=v}
+    const c=CH[k];let kte=null,src='';
+    if(c&&c.a){src='choix';kte=c.a==='F'?{F:1}:c.a==='T'?{T:1}:c.a==='FT'?{F:(+c.f||50)/100,T:1-(+c.f||50)/100}:c.a==='C'?{C:1}:null}
+    else if(TA[k]?.size){src='tâches';kte=TA[k].size===2?{F:.5,T:.5}:TA[k].has('F')?{F:1}:{T:1}}
+    let pc=ch+fr>0?ch/(ch+fr):0;if(kte?.C){pc=1;kte=null}
+    return{pc,four,ch,fr,kte,src,choix:c}};
+  return{aff,CH,chinois};
+}
+function actCalc(X,D,F){ // F = factures ; renvoie {tot, F,T,C:{four:montant}, X, affX:{aff:{ca,cli}}}
+  const o={tot:0,F:0,T:0,C:0,Cf:{},X:0,affX:{}};const cache={};
+  for(const f of F){const k=f.aff||'',z=cache[k]||(cache[k]=D.aff(k));o.tot+=f.ht;
+    const caC=f.ht*z.pc,reste=f.ht-caC;o.C+=caC;
+    if(caC){const sCh=Object.values(z.four).reduce((s,v)=>s+v,0);if(sCh)for(const[n,v]of Object.entries(z.four))o.Cf[n]=(o.Cf[n]||0)+caC*v/sCh;else o.Cf['Chine (fournisseur non renseigné)']=(o.Cf['Chine (fournisseur non renseigné)']||0)+caC}
+    if(reste>0.005){if(z.kte){o.F+=reste*(z.kte.F||0);o.T+=reste*(z.kte.T||0)}else{o.X+=reste;const x=o.affX[k]||(o.affX[k]={ca:0,cli:f.cli,pc:z.pc});x.ca+=reste}}}
+  return o;
+}
+function finVueActivite(X){
+  if(!S.rows[MODS.fournisseurs.t]||!S.rows[MODS.taches.t]){Promise.all([charger(MODS.fournisseurs.t),charger(MODS.taches.t)]).catch(()=>{}).then(()=>dessinerFinance());return'<div class="charge">Chargement des fournisseurs et des tâches…</div>'}
+  const D=actDonnees(X),Fs=Object.values(X.F).flat();
+  const ans=[...new Set(Fs.map(f=>f.date.slice(0,4)))].sort().reverse(),gr=FINV.ag==='an'?'an':'mois',an=ans.includes(FINV.aa)?FINV.aa:String(X.an);
+  const periodes=gr==='an'?ans.slice().reverse():Array.from({length:12},(_,i)=>`${an}-${String(i+1).padStart(2,'0')}`).filter(m=>m<=X.mc||!m.startsWith(String(X.an)));
+  const R=periodes.map(p=>({p,...actCalc(X,D,Fs.filter(f=>f.date.startsWith(p)))}));
+  const TT=actCalc(X,D,Fs.filter(f=>gr==='an'||f.date.startsWith(an)));
+  const fours=Object.entries(TT.Cf).sort((a,b)=>b[1]-a[1]).map(x=>x[0]),fc=fours.includes(FINV.af)?FINV.af:'';
+  const pc=(v,t)=>t?pctFr(v/t):'—',cell=(v,t)=>`<td class="n">${v>0.5?finE(v):'<span class="mut">—</span>'}<div class="mut" style="font-size:11px">${v>0.5?pc(v,t):''}</div></td>`;
+  const lib=p=>gr==='an'?'Exercice '+p:MOIS_LONG(p);
+  let h=`<div class="outils"><span class="mut">Vue</span><select id="acG"><option value="mois" ${gr==='mois'?'selected':''}>par mois</option><option value="an" ${gr==='an'?'selected':''}>par année</option></select>
+    ${gr==='mois'?`<span class="mut" style="margin-left:10px">Année</span><select id="acA">${ans.map(a=>`<option ${a===an?'selected':''}>${a}</option>`).join('')}</select>`:''}
+    <span class="mut" style="margin-left:10px">Fournisseur chinois</span><select id="acF"><option value="">Tous (Chine)</option>${fours.map(f=>`<option ${f===fc?'selected':''}>${esc(f)}</option>`).join('')}</select></div>`;
+  const cv=x=>fc?(x.Cf[fc]||0):x.C;
+  h+=finW('ac-kpi','',3,`<div class="kpis">
+    <div class="card kpi" style="cursor:default"><div class="lab">CA ${gr==='an'?'toutes années':an}</div><div class="val">${finK(TT.tot)}</div><div class="det">factures Axonaut HT</div></div>
+    <div class="card kpi" style="cursor:default"><div class="lab">Fraisage</div><div class="val">${finK(TT.F)}</div><div class="det">${pc(TT.F,TT.tot)} du CA</div></div>
+    <div class="card kpi" style="cursor:default"><div class="lab">Tournage</div><div class="val">${finK(TT.T)}</div><div class="det">${pc(TT.T,TT.tot)} du CA</div></div>
+    <div class="card kpi" style="cursor:default"><div class="lab">${fc?esc(fc):'Chine'}</div><div class="val">${finK(cv(TT))}</div><div class="det">${pc(cv(TT),TT.tot)} du CA${fc?` · ${pc(cv(TT),TT.C)} de la Chine`:''}</div></div>
+    <div class="card kpi" style="cursor:default"><div class="lab">À classer</div><div class="val" style="color:${TT.X>0.5?'#B45309':'inherit'}">${finK(TT.X)}</div><div class="det">${pc(TT.X,TT.tot)} du CA · ${Object.keys(TT.affX).length} affaire(s)</div></div></div>`,1);
+  let t=`<div class="tw"><table class="l" id="acT"><thead><tr><th>${gr==='an'?'Année':'Mois'}</th><th class="n">CA total</th><th class="n">Fraisage</th><th class="n">Tournage</th><th class="n">${fc?esc(fc):'Chine'}</th><th class="n">À classer</th></tr></thead><tbody>`+
+    R.map(x=>`<tr><td class="prim">${esc(lib(x.p))}</td><td class="n"><b>${finE(x.tot)}</b></td>${cell(x.F,x.tot)}${cell(x.T,x.tot)}${cell(cv(x),x.tot)}${cell(x.X,x.tot)}</tr>`).join('')+
+    `</tbody><tfoot><tr><td>Total</td><td class="n">${finE(TT.tot)}</td><td class="n">${finE(TT.F)} · ${pc(TT.F,TT.tot)}</td><td class="n">${finE(TT.T)} · ${pc(TT.T,TT.tot)}</td><td class="n">${finE(cv(TT))} · ${pc(cv(TT),TT.tot)}</td><td class="n">${finE(TT.X)} · ${pc(TT.X,TT.tot)}</td></tr></tfoot></table></div>`;
+  h+=finW('ac-table','CA par activité',12,t);
+  if(!fc&&fours.length)h+=finW('ac-chine','Chine par fournisseur',6,`<div class="tw"><table class="l"><thead><tr><th>Fournisseur</th><th class="n">CA</th><th class="n">% Chine</th><th class="n">% CA total</th></tr></thead><tbody>${fours.map(f=>`<tr data-acf="${esc(f)}" style="cursor:pointer"><td class="prim">${esc(f)}</td><td class="n">${finE(TT.Cf[f])}</td><td class="n">${pc(TT.Cf[f],TT.C)}</td><td class="n">${pc(TT.Cf[f],TT.tot)}</td></tr>`).join('')}</tbody></table></div>`);
+  // affaires à classer
+  const AX=Object.entries(TT.affX).sort((a,b)=>b[1].ca-a[1].ca);
+  const opt=(k,v)=>`<select data-acs="${esc(k)}"><option value="">—</option>${[['F','Fraisage'],['T','Tournage'],['FT','Fraisage + tournage'],['C','Chine (tout)']].map(([c,l])=>`<option value="${c}" ${v===c?'selected':''}>${l}</option>`).join('')}</select>`;
+  h+=finW('ac-classer',`Affaires à classer (${AX.length})`,fc||!fours.length?12:6,AX.length?`<div class="mut" style="font-size:12px;margin-bottom:6px">Choisissez l’activité de chaque affaire : le choix est enregistré pour tout le monde et recalcule le tableau. « Fraisage + tournage » : part fraisage en %.</div><div class="tw" style="max-height:460px;overflow:auto"><table class="l notri"><thead><tr><th>Affaire</th><th>Client</th><th class="n">CA à classer</th><th>Activité</th></tr></thead><tbody>${AX.map(([k,x])=>`<tr><td class="prim">${esc(k||'(sans n°)')}</td><td>${esc(x.cli||'')}</td><td class="n">${finE(x.ca)}${x.pc>0?`<div class="mut" style="font-size:11px">+ ${pctFr(x.pc)} Chine</div>`:''}</td><td>${k?opt(k,''):''} <input type="number" min="0" max="100" step="5" placeholder="% fr." data-acp="${esc(k)}" style="width:62px;display:none"></td></tr>`).join('')}</tbody></table></div>`:'<div class="vide">Toutes les affaires de la période sont classées</div>');
+  const nbC=Object.keys(D.CH).length;
+  h+=finW('ac-note','',12,`<div class="mut" style="font-size:12px">Part Chine d’une affaire = achats chez des fournisseurs chinois ÷ tous ses achats (prorata), répartie entre fournisseurs chinois selon leurs achats. Le reste du CA va à l’activité KTE : choix enregistré (${nbC} affaire(s)) sinon tâches atelier Fraisage / Tournage, sinon « À classer ». Achats d’un fournisseur sur une affaire = le plus élevé entre achats Axonaut, factures fournisseurs et commandes fournisseurs Akteev en euros. Transporteurs exclus.</div>`);
+  return h;
+}
+function finBrancherActivite(){
+  const g=$('acG');if(g)g.onchange=()=>{FINV.ag=g.value;ls.set('fin',FINV);dessinerFinance()};
+  const a=$('acA');if(a)a.onchange=()=>{FINV.aa=a.value;ls.set('fin',FINV);dessinerFinance()};
+  const f=$('acF');if(f)f.onchange=()=>{FINV.af=f.value;ls.set('fin',FINV);dessinerFinance()};
+  document.querySelectorAll('#main tr[data-acf]').forEach(tr=>tr.onclick=()=>{FINV.af=tr.dataset.acf;ls.set('fin',FINV);dessinerFinance()});
+  const enreg=async(k,v,p)=>{const X=finDonnees(),CH={...(X.sp['FIN-ACTIV']?.v||{})};CH[k]={a:v,f:v==='FT'?(+p||50):undefined,le:auj(),par:MOI||''};
+    try{await finEcrire('FIN-ACTIV',CH);toast(`${k} : ${ACT_LIB[v]||'Fraisage + tournage'}`);dessinerFinance()}catch(e){toast('Échec : '+e.message,true)}};
+  document.querySelectorAll('#main select[data-acs]').forEach(s=>s.onchange=()=>{const k=s.dataset.acs,p=document.querySelector(`#main input[data-acp="${CSS.escape(k)}"]`);
+    if(s.value==='FT'){p.style.display='';p.focus();p.onchange=()=>enreg(k,'FT',p.value)}else if(s.value)enreg(k,s.value)});
+}
 /* ---------- Marge par affaire / par client (27/11/2026) ----------
    CA = factures Axonaut de la période (date de facture). Achats de l'affaire = le plus grand des trois montants connus
    (achats Axonaut, commandes fournisseurs Akteev en EUR, factures fournisseurs affectées), comme pour le seuil de rentabilité.
