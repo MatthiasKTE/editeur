@@ -3500,14 +3500,16 @@ const finFixes=X=>(Array.isArray(X.pa.fixes)&&X.pa.fixes.length?X.pa.fixes:FIN_F
    Achats imputés à la période = achats × CA de la période ÷ max(commandé, facturé total). Marge = CA − achats imputés.
    Hors main-d'œuvre et frais de structure (marge sur achats). */
 function finMargeAff(X){
-  const SD=statsDonnees(),ak={},ff={},akN={},ffN={};
-  for(const f of S.rows[MODS.ffact?.t]||[]){const a=finCle(txt(f['N° affaire']));if(/^D\d{6}$/.test(a)){ff[a]=(ff[a]||0)+(+f['Montant HT']||0);ffN[a]=(ffN[a]||0)+1}}
+  const SD=statsDonnees(),ak={},ff={},akN={},ffN={},ffF={},cfNF={};
+  const motF=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[^a-z0-9 ]/g,' ').split(/\s+/).filter(w=>w.length>2&&!['sas','sarl','ste','groupe','societe','the','les'].includes(w))[0]||'';
+  for(const f of S.rows[MODS.ffact?.t]||[]){const a=finCle(txt(f['N° affaire']));if(/^D\d{6}$/.test(a)){ff[a]=(ff[a]||0)+(+f['Montant HT']||0);ffN[a]=(ffN[a]||0)+1;(ffF[a]=ffF[a]||new Set()).add(motF(txt(f.Fournisseur)||txt(f['Fournisseur lu'])))}}
   for(const c of S.rows[MODS.cf.t]||[]){if(/annul/i.test(txt(c.Statut))||(txt(c.Devise)&&!/EUR/i.test(txt(c.Devise))))continue;
     const affs=(c.Affaire||[]).map(x=>finCle(x.value)).filter(Boolean);if(!affs.length)continue;
-    const tot=+String(txt(c.Total)).replace(/\s/g,'').replace(',','.').replace(/[^\d.-]/g,'')||0;for(const a of affs){ak[a]=(ak[a]||0)+tot/affs.length;akN[a]=(akN[a]||0)+1}}
+    const tot=+String(txt(c.Total)).replace(/\s/g,'').replace(',','.').replace(/[^\d.-]/g,'')||0;for(const a of affs){ak[a]=(ak[a]||0)+tot/affs.length;akN[a]=(akN[a]||0)+1;
+      if(!(ffF[a]&&ffF[a].has(motF(txt(c.Fournisseur)))))cfNF[a]=(cfNF[a]||0)+tot/affs.length}}  // CF sans facture du même fournisseur sur l'affaire
   const CDE={};for(const r of S.rows[MODS.commandes.t]||[]){const k=finCle(r['N° affaire']);if(k&&!CDE[k])CDE[k]=r}
   const tous=Object.values(X.F).flat(),caTot={};for(const f of tous)if(f.aff)caTot[f.aff]=(caTot[f.aff]||0)+f.ht;
-  return {SD,ak,ff,akN,ffN,CDE,caTot,tous};
+  return {SD,ak,ff,akN,ffN,cfNF,CDE,caTot,tous};
 }
 function finMargePeriodes(X){
   const ans=[...new Set(Object.keys(X.F).map(k=>k.slice(0,4)))].sort().reverse();
@@ -3515,73 +3517,84 @@ function finMargePeriodes(X){
   for(const m of Object.keys(X.F).filter(k=>k.startsWith(String(X.an))&&k<=X.mc).sort().reverse())o.push(['m:'+m,MOIS_LONG(m)]);
   o.push(['tout','Toutes les factures connues']);return o;
 }
-function finMargeCalc(X,per){
+function finMargeCalc(X,per,avecCours=true){
   const B=finMargeAff(X),dans=f=>per==='tout'||(per.startsWith('an:')?f.date.slice(0,4)===per.slice(3):f.date.slice(0,7)===per.slice(2));
   const A={};
   for(const f of B.tous){if(!dans(f))continue;const k=f.aff||'(sans affaire)';const a=A[k]||(A[k]={aff:k,cid:f.cid,cli:f.cli,ca:0,nbf:0,derF:''});a.ca+=f.ht;a.nbf++;if(f.date>a.derF)a.derF=f.date}
+  if(avecCours)for(const [k,r] of Object.entries(B.CDE)){ // affaires en cours : commandées, pas entièrement facturées
+    if(A[k]||!FIN_STATUTS.has(txt(r.Statut)))continue;const cde=+r['Montant HT (€)']||0;if(!cde||cde-(B.caTot[k]||0)<=0.5)continue;
+    const cl=(S.rows[MODS.clients.t]||[]).find(c=>ids(r.Client).includes(c.id));
+    A[k]={aff:k,cid:cl?.['ID Axonaut']?+cl['ID Axonaut']:null,cli:txt(r.Client)||txt(r['Client (code)']),ca:0,nbf:0,derF:''}}
   const L=Object.values(A).map(a=>{
     const af=B.SD.AF[a.aff],r=B.CDE[a.aff];
-    const axo=af?.achats||0,akt=B.ak[a.aff]||0,ffa=B.ff[a.aff]||0,ach=Math.max(axo,akt,ffa);
-    const src=ach<=0?'aucun':ach===ffa?'factures fournisseurs':ach===akt?'commandes fournisseurs Akteev':'achats Axonaut';
+    const axo=af?.achats||0,akt=B.ak[a.aff]||0,ffa=B.ff[a.aff]||0,cfn=B.cfNF[a.aff]||0,ffc=ffa?ffa+cfn:0,ach=Math.max(axo,akt,ffc);
+    const src=ach<=0?'aucun':ach===ffc?(cfn?'factures fournisseurs + CF pas encore facturées':'factures fournisseurs'):ach===akt?'commandes fournisseurs Akteev':'achats Axonaut';
     const cde=Math.max(+r?.['Montant HT (€)']||0,af?.cde||0),base=Math.max(cde,B.caTot[a.aff]||0,a.ca);
     const achP=base?ach*a.ca/base:0,marge=a.ca-achP;
     const fours=af?[...af.fours.entries()].sort((x,y)=>y[1]-x[1]).map(([f])=>f.replace(/(DONGGUAN|CO\.?,?LTD|PRECISION|TOOL AND DIE|METAL TOOL|INDUSTRIES?|SAS)\b/gi,'').replace(/\s+/g,' ').trim()).slice(0,3).join(', '):'';
-    return{...a,id:r?.id||null,objet:txt(r?.Objet)||'',statut:txt(r?.Statut)||'',cde,caTot:B.caTot[a.aff]||0,achTot:ach,axo,akt,ffa,src,ach:achP,marge,taux:a.ca?marge/a.ca:0,sans:ach<=0,fours}});
+    const caT=B.caTot[a.aff]||0,reste=cde>0&&r&&FIN_STATUTS.has(txt(r.Statut))?Math.max(0,cde-caT):0,baseP=Math.max(cde,caT);
+    return{...a,id:r?.id||null,objet:txt(r?.Objet)||'',statut:txt(r?.Statut)||'',cde,caTot:caT,achTot:ach,axo,akt,ffa,cfn,src,ach:achP,marge,taux:a.ca?marge/a.ca:null,sans:ach<=0,fours,
+      enCours:reste>0.5,reste,margeP:baseP-ach,tauxP:baseP?(baseP-ach)/baseP:null}});
   return L;
 }
 function finMargeClients(L){
   const C={};for(const a of L){const k=a.cid||a.cli;const c=C[k]||(C[k]={cid:a.cid,cli:a.cli,nb:0,ca:0,ach:0,marge:0,caSans:0,affs:[]});
-    c.nb++;c.ca+=a.ca;c.ach+=a.ach;c.marge+=a.marge;if(a.sans)c.caSans+=a.ca;c.affs.push(a)}
-  return Object.values(C).map(c=>({...c,taux:c.ca?c.marge/c.ca:0,part:0}));
+    c.nb++;c.ca+=a.ca;c.ach+=a.ach;c.marge+=a.marge;if(a.sans)c.caSans+=a.ca;c.reste=(c.reste||0)+a.reste;if(a.enCours){c.nbC=(c.nbC||0)+1;c.margeC=(c.margeC||0)+a.margeP*(a.reste/Math.max(a.cde,a.caTot,1))}c.affs.push(a)}
+  return Object.values(C).map(c=>({...c,reste:c.reste||0,nbC:c.nbC||0,margeC:c.margeC||0,taux:c.ca?c.marge/c.ca:null,part:0}));
 }
 function finVueMarge(X,o){
   const P=finMargePeriodes(X),per=P.some(p=>p[0]===FINV.mp)?FINV.mp:P[0][0];
-  const L=finMargeCalc(X,per),cle=r=>String(r.cid||r.cli);
+  const avecC=FINV.mcours!==false,L=finMargeCalc(X,per,avecC),cle=r=>String(r.cid||r.cli);
   const clis=[...new Map(L.map(r=>[cle(r),r.cli])).entries()].sort((a,b)=>String(a[1]).localeCompare(String(b[1]),'fr'));
   const fc=clis.some(c=>c[0]===FINV.mcl)?FINV.mcl:'';
   const affs=L.filter(r=>!fc||cle(r)===fc).map(r=>r.aff).sort();const fa=affs.includes(FINV.maf)?FINV.maf:'';
   const filtre=r=>(!fc||cle(r)===fc)&&(!fa||r.aff===fa);
   const tot=x=>x.reduce((s,r)=>({ca:s.ca+r.ca,ach:s.ach+r.ach,marge:s.marge+r.marge,caSans:s.caSans+(r.sans?r.ca:(r.caSans||0))}),{ca:0,ach:0,marge:0,caSans:0});
-  const pc=v=>pctFr(v),coulT=v=>v<0?'var(--err)':v<0.3?'#B45309':v>=0.6?'#15803D':'inherit';
+  const pc=v=>v==null?'—':pctFr(v),coulT=v=>v==null?'inherit':v<0?'var(--err)':v<0.3?'#B45309':v>=0.6?'#15803D':'inherit';
   const cli=o==='mcli',R=(cli?finMargeClients(L):L).filter(filtre),T=tot(R);
-  const COLS=cli?[['cli','Client'],['nb','Nombre d’affaires'],['ca','Facturé HT'],['ach','Achats imputés HT'],['marge','Marge HT'],['taux','Taux de marge'],['caSans','CA sans achat']]
-    :[['aff','Affaire'],['cli','Client'],['derF','Dernière facture'],['cde','Commandé HT'],['ca','Facturé HT'],['ach','Achats imputés HT'],['marge','Marge HT'],['taux','Taux de marge'],['fours','Fournisseurs']];
+  const COLS=cli?[['cli','Client'],['nb','Nombre d’affaires'],['ca','Facturé HT'],['ach','Achats imputés HT'],['marge','Marge HT'],['taux','Taux de marge'],['caSans','CA sans achat'],['reste','Reste à facturer'],['margeC','Marge prévue sur le reste']]
+    :[['aff','Affaire'],['cli','Client'],['derF','Dernière facture'],['cde','Commandé HT'],['ca','Facturé HT'],['ach','Achats imputés HT'],['marge','Marge HT'],['taux','Taux de marge'],['reste','Reste à facturer'],['achTot','Achats engagés'],['margeP','Marge prévue'],['tauxP','Taux prévu'],['fours','Fournisseurs']];
   const st=FINV.mt?.[o]||{k:'marge',d:-1},cmp=(a,b)=>{const x=a[st.k],y=b[st.k];return(typeof x==='number'||typeof y==='number'?((+x||0)-(+y||0)):String(x??'').localeCompare(String(y??''),'fr'))*st.d};
   R.sort(cmp);
   let h=`<div class="outils"><span class="mut">Période</span><select id="fiMp">${P.map(([k,l])=>`<option value="${k}" ${k===per?'selected':''}>${esc(l)}</option>`).join('')}</select>
     ${cli?'':`<span class="mut" style="margin-left:10px">Client</span><select id="fiMcl"><option value="">Tous les clients</option>${clis.map(([k,l])=>`<option value="${esc(k)}" ${k===fc?'selected':''}>${esc(l)}</option>`).join('')}</select>
     <span class="mut" style="margin-left:10px">Affaire</span><select id="fiMaf"><option value="">Toutes les affaires</option>${affs.map(a=>`<option ${a===fa?'selected':''}>${esc(a)}</option>`).join('')}</select>`}
+    <label style="margin-left:10px;display:inline-flex;gap:5px;align-items:center"><input type="checkbox" id="fiMcours" ${avecC?'checked':''}> affaires en cours</label>
     <span class="mut" style="margin-left:10px">Trier par</span><select id="fiMtk">${COLS.map(([k,l])=>`<option value="${k}" ${k===st.k?'selected':''}>${esc(l)}</option>`).join('')}</select>
     <select id="fiMtd"><option value="-1" ${st.d<0?'selected':''}>décroissant ↓</option><option value="1" ${st.d>0?'selected':''}>croissant ↑</option></select></div>`;
   h+=finW(cli?'mc-kpi':'ma-kpi','',3,`<div class="kpis">
     <div class="card kpi" style="cursor:default"><div class="lab">CA facturé HT</div><div class="val">${finK(T.ca)}</div><div class="det">${R.length} ${cli?'client(s)':'affaire(s)'}</div></div>
     <div class="card kpi" style="cursor:default"><div class="lab">Achats imputés HT</div><div class="val">${finK(T.ach)}</div><div class="det">sous-traitance, matière, traitements</div></div>
     <div class="card kpi" style="cursor:default"><div class="lab">Marge sur achats</div><div class="val" style="color:${coulT(T.ca?T.marge/T.ca:0)}">${finK(T.marge)}</div><div class="det">taux ${pc(T.ca?T.marge/T.ca:0)}</div></div>
+    ${avecC?`<div class="card kpi" style="cursor:default"><div class="lab">Affaires en cours</div><div class="val">${finK(R.reduce((s,r)=>s+(r.reste||0),0))}</div><div class="det">reste à facturer sur ${cli?R.reduce((s,r)=>s+(r.nbC||0),0):R.filter(r=>r.enCours).length} affaire(s)</div></div>`:''}
     <div class="card kpi" style="cursor:default"><div class="lab">CA sans achat connu</div><div class="val">${finK(T.caSans)}</div><div class="det">${T.ca?pc(T.caSans/T.ca):'—'} du CA : marge comptée à 100 %</div></div></div>`,1);
   const th=(k,l,n,t)=>`<th class="${n?'n':''}" data-mk="${k}" title="${esc(t||'')}" style="cursor:pointer">${esc(l)}${st.k===k?(st.d>0?' ▲':' ▼'):''}</th>`;
   let t;
   if(!cli){
-    t=`<div class="tw"><table class="l"><thead><tr>${th('aff','Affaire')}${th('cli','Client')}${th('derF','Dernière facture')}${th('cde','Commandé HT',1)}${th('ca','Facturé HT (période)',1)}${th('ach','Achats imputés HT',1,'Achats de l’affaire au prorata du CA de la période')}${th('marge','Marge HT',1)}${th('taux','Taux',1)}${th('fours','Fournisseurs')}</tr></thead><tbody>`+
+    t=`<div class="tw"><table class="l"><thead><tr>${th('aff','Affaire')}${th('cli','Client')}${th('derF','Dernière facture')}${th('cde','Commandé HT',1)}${th('ca','Facturé HT (période)',1)}${th('ach','Achats imputés HT',1,'Achats de l’affaire au prorata du CA de la période')}${th('marge','Marge HT',1)}${th('taux','Taux',1)}${th('reste','Reste à facturer',1)}${th('achTot','Achats engagés',1,'Tous les achats connus de l’affaire')}${th('margeP','Marge prévue',1,'Commandé (ou facturé si plus élevé) − achats engagés')}${th('tauxP','Taux prévu',1)}${th('fours','Fournisseurs')}</tr></thead><tbody>`+
     R.map(r=>`<tr ${r.id?`data-h="#/commandes/${r.id}"`:''} style="${r.id?'':'cursor:default'}"><td class="prim">${esc(r.aff)}${r.objet?`<div class="mut" style="font-size:11.5px;font-weight:400">${esc(r.objet.slice(0,40))}</div>`:''}</td><td>${esc(r.cli)}</td><td>${dfr(r.derF)}</td>
-      <td class="n">${r.cde?eur(r.cde):'<span class="mut">—</span>'}</td><td class="n">${eur(r.ca)}${r.caTot>r.ca+0.5?`<div class="mut" style="font-size:11.5px">total ${keur(r.caTot)}</div>`:''}</td>
-      <td class="n" title="${esc(`Achats de l’affaire : ${eur(r.achTot)} (${r.src}) – Axonaut ${eur(r.axo)} · CF Akteev ${eur(r.akt)} · factures fournisseurs ${eur(r.ffa)}`)}">${r.sans?'<span style="color:#B45309">aucun achat</span>':eur(r.ach)}</td>
-      <td class="n"><b style="color:${coulT(r.taux)}">${eur(r.marge)}</b></td><td class="n" style="color:${coulT(r.taux)}">${pc(r.taux)}</td><td><span class="mut" style="font-size:12px">${esc(r.fours)}</span></td></tr>`).join('')+
-    `</tbody><tfoot><tr><td>Total</td><td></td><td></td><td></td><td class="n">${eur(T.ca)}</td><td class="n">${eur(T.ach)}</td><td class="n">${eur(T.marge)}</td><td class="n">${pc(T.ca?T.marge/T.ca:0)}</td><td></td></tr></tfoot></table></div>`;
+      <td class="n">${r.cde?eur(r.cde):'<span class="mut">—</span>'}</td><td class="n">${r.ca?eur(r.ca):'<span class="mut">—</span>'}${r.caTot>r.ca+0.5?`<div class="mut" style="font-size:11.5px">total ${keur(r.caTot)}</div>`:''}</td>
+      <td class="n" title="${esc(`Achats de l’affaire : ${eur(r.achTot)} (${r.src}) – Axonaut ${eur(r.axo)} · CF Akteev ${eur(r.akt)} · factures fournisseurs ${eur(r.ffa)}${r.cfn?` + CF pas encore facturées ${eur(r.cfn)}`:''}`)}">${r.sans?'<span style="color:#B45309">aucun achat</span>':eur(r.ach)}</td>
+      <td class="n">${r.ca?`<b style="color:${coulT(r.taux)}">${eur(r.marge)}</b>`:'<span class="mut">—</span>'}</td><td class="n" style="color:${coulT(r.taux)}">${pc(r.taux)}</td>
+      <td class="n">${r.reste>0.5?`<b style="color:#2F6FED">${eur(r.reste)}</b>`:'<span class="mut">—</span>'}</td><td class="n">${r.achTot?eur(r.achTot):'<span class="mut">—</span>'}</td>
+      <td class="n" style="color:${coulT(r.tauxP)}">${eur(r.margeP)}</td><td class="n" style="color:${coulT(r.tauxP)}">${pc(r.tauxP)}</td><td><span class="mut" style="font-size:12px">${esc(r.fours)}</span></td></tr>`).join('')+
+    `</tbody><tfoot><tr><td>Total</td><td></td><td></td><td></td><td class="n">${eur(T.ca)}</td><td class="n">${eur(T.ach)}</td><td class="n">${eur(T.marge)}</td><td class="n">${pc(T.ca?T.marge/T.ca:0)}</td><td class="n">${eur(R.reduce((s,r)=>s+r.reste,0))}</td><td class="n">${eur(R.reduce((s,r)=>s+r.achTot,0))}</td><td class="n">${eur(R.reduce((s,r)=>s+r.margeP,0))}</td><td></td><td></td></tr></tfoot></table></div>`;
   }else{
-    t=`<div class="tw"><table class="l"><thead><tr>${th('cli','Client')}${th('nb','Affaires',1)}${th('ca','Facturé HT',1)}${th('ach','Achats imputés HT',1)}${th('marge','Marge HT',1)}${th('taux','Taux',1)}${th('caSans','dont CA sans achat',1)}</tr></thead><tbody>`+
+    t=`<div class="tw"><table class="l"><thead><tr>${th('cli','Client')}${th('nb','Affaires',1)}${th('ca','Facturé HT',1)}${th('ach','Achats imputés HT',1)}${th('marge','Marge HT',1)}${th('taux','Taux',1)}${th('caSans','dont CA sans achat',1)}${th('reste','Reste à facturer',1)}${th('margeC','Marge prévue sur le reste',1)}</tr></thead><tbody>`+
     R.map((r,i)=>`<tr data-mc="${i}" style="cursor:pointer"><td class="prim">${esc(r.cli)}</td><td class="n">${r.nb}</td><td class="n">${eur(r.ca)}<div class="mut" style="font-size:11.5px">${T.ca?pc(r.ca/T.ca):''} du CA</div></td><td class="n">${eur(r.ach)}</td>
-      <td class="n"><b style="color:${coulT(r.taux)}">${eur(r.marge)}</b></td><td class="n" style="color:${coulT(r.taux)}">${pc(r.taux)}</td><td class="n">${r.caSans>0.5?eur(r.caSans):'<span class="mut">—</span>'}</td></tr>`).join('')+
-    `</tbody><tfoot><tr><td>Total</td><td></td><td class="n">${eur(T.ca)}</td><td class="n">${eur(T.ach)}</td><td class="n">${eur(T.marge)}</td><td class="n">${pc(T.ca?T.marge/T.ca:0)}</td><td class="n">${eur(T.caSans)}</td></tr></tfoot></table></div>`;
+      <td class="n"><b style="color:${coulT(r.taux)}">${eur(r.marge)}</b></td><td class="n" style="color:${coulT(r.taux)}">${pc(r.taux)}</td><td class="n">${r.caSans>0.5?eur(r.caSans):'<span class="mut">—</span>'}</td><td class="n">${r.reste>0.5?`<b style="color:#2F6FED">${eur(r.reste)}</b>`:'<span class="mut">—</span>'}</td><td class="n">${r.reste>0.5?eur(r.margeC):'<span class="mut">—</span>'}</td></tr>`).join('')+
+    `</tbody><tfoot><tr><td>Total</td><td></td><td class="n">${eur(T.ca)}</td><td class="n">${eur(T.ach)}</td><td class="n">${eur(T.marge)}</td><td class="n">${pc(T.ca?T.marge/T.ca:0)}</td><td class="n">${eur(T.caSans)}</td><td class="n">${eur(R.reduce((s,r)=>s+r.reste,0))}</td><td class="n">${eur(R.reduce((s,r)=>s+r.margeC,0))}</td></tr></tfoot></table></div>`;
     window._finMC=R;
   }
   if(!R.length)t+='<div class="vide">Aucune facture sur la période</div>';
   h+=finW(cli?'mc-table':'ma-table',cli?'Marge par client':'Marge par affaire',12,t);
-  h+=finW(cli?'mc-note':'ma-note','',12,`<div class="mut" style="font-size:12px">Marge sur achats : CA facturé (Axonaut, date de facture) − achats de l’affaire (le plus élevé entre achats Axonaut, commandes fournisseurs Akteev en euros et factures fournisseurs affectées), au prorata du CA de la période. Hors main-d’œuvre, heures machines et frais de structure. Tri : menu « Trier par » ou clic sur un titre de colonne. ${cli?'Cliquez sur un client pour voir ses affaires.':'Survolez les achats pour le détail par source ; cliquez sur une affaire pour ouvrir la commande.'}${per.startsWith('an:')&&+per.slice(3)<X.an?' Exercice N-1 : les achats Axonaut de cet exercice ne sont pas chargés, seuls les achats Akteev sont pris en compte.':''}</div>`);
+  h+=finW(cli?'mc-note':'ma-note','',12,`<div class="mut" style="font-size:12px">Marge sur achats : CA facturé (Axonaut, date de facture) − achats de l’affaire (le plus élevé entre achats Axonaut, commandes fournisseurs Akteev en euros, et factures fournisseurs affectées + commandes fournisseurs pas encore facturées), au prorata du CA de la période. Hors main-d’œuvre, heures machines et frais de structure. Affaires en cours (case cochée) : commandes Commandé / Livrée pas entièrement facturées ; marge prévue = commandé − achats engagés (tous les achats connus de l’affaire). Tri : menu « Trier par » ou clic sur un titre de colonne. ${cli?'Cliquez sur un client pour voir ses affaires.':'Survolez les achats pour le détail par source ; cliquez sur une affaire pour ouvrir la commande.'}${per.startsWith('an:')&&+per.slice(3)<X.an?' Exercice N-1 : les achats Axonaut de cet exercice ne sont pas chargés, seuls les achats Akteev sont pris en compte.':''}</div>`);
   return h;
 }
 function finBrancherMarge(o){
   const s=$('fiMp');if(s)s.onchange=()=>{FINV.mp=s.value;ls.set('fin',FINV);dessinerFinance()};
   const c=$('fiMcl');if(c)c.onchange=()=>{FINV.mcl=c.value;FINV.maf='';ls.set('fin',FINV);dessinerFinance()};
+  const mc=$('fiMcours');if(mc)mc.onchange=()=>{FINV.mcours=mc.checked;ls.set('fin',FINV);dessinerFinance()};
   const a=$('fiMaf');if(a)a.onchange=()=>{FINV.maf=a.value;ls.set('fin',FINV);dessinerFinance()};
   const tk=$('fiMtk'),td=$('fiMtd'),tri=()=>{FINV.mt=FINV.mt||{};FINV.mt[o]={k:tk.value,d:+td.value};ls.set('fin',FINV);dessinerFinance()};if(tk)tk.onchange=tri;if(td)td.onchange=tri;
   document.querySelectorAll('#main th[data-mk]').forEach(th=>th.onclick=()=>{FINV.mt=FINV.mt||{};const st=FINV.mt[o]||{k:'marge',d:-1};
