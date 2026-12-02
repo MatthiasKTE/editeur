@@ -2694,6 +2694,12 @@ function finDonnees(){
       D[m]=(finJ(r['Dépenses'])||[]).map(x=>({date:x[0],four:x[1],ref:x[2],ht:+x[3]||0,cat:x[4]||'Autres',chine:!!x[10]}));
       const u=r['Mis à jour le'];if(u&&u>maj)maj=u}
     else if(/^FIN-/.test(m))sp[m]={row:r,v:finJ(r.Factures)}}
+  // Factures créées depuis « Factures à éditer » (lignes FACT-…) pas encore relues dans Axonaut par la tâche planifiée : comptées tout de suite (02/12/2026)
+  {const vus=new Set(Object.values(F).flat().map(f=>f.num));
+   for(const r of R){const m=txt(r.Mois);if(!/^FACT-/.test(m))continue;const v=finJ(r.Factures);if(v?.statut!=='Créée'||!v.numero||vus.has(v.numero))continue;
+     const d=String(v.axonaut?.date||v.brouillon?.date||v.cree_le||'').slice(0,10),mo=d.slice(0,7);if(!/^\d{4}-\d{2}$/.test(mo))continue;
+     const ht=+(v.total_axonaut?.ht??v.total?.ht)||0,ttc=+(v.total_axonaut?.ttc??v.total?.ttc)||0;
+     (F[mo]=F[mo]||[]).push({num:v.numero,date:d,cid:v.axonaut?.company_id||null,cli:v.brouillon?.client||'',aff:m.slice(5),ht,ttc,reste:ttc,ech:String(v.axonaut?.due_date||v.brouillon?.due||'').slice(0,10),paye:'',provisoire:true})}}
   const tr=sp['FIN-TRESO']?.v||null,sx=sp['FIN-SOREX']?.v||null,pa=sp['FIN-PARAM']?.v||{};
   const situs=Object.keys(sp).filter(k=>/^FIN-SITU-/.test(k)).sort().reverse().map(k=>({m:k.slice(9),row:sp[k].row,v:sp[k].v})).filter(x=>x.v);
   const toutesF=Object.values(F).flat();
@@ -3087,7 +3093,7 @@ function feListe(){
     const bls=ids(c.BL).map(i=>S.rows[MODS.bl.t].find(b=>b.id===i)).filter(b=>b&&/validé|expédié/i.test(txt(b.Statut)));
     if(st!=='Livrée'&&!bls.length)continue;
     const k=feAff(c),mt=+c['Montant HT (€)']||0,fa=X.factAff[k]||0;
-    if(mt?mt-fa<=1:fa>0)continue;
+    if((mt?mt-fa<=1:fa>0)&&!(file[k]?.statut==='Créée'&&String(file[k].cree_le||'').slice(0,10)===auj()))continue; // les factures du jour restent visibles (bouton Mail compta@)
     if(!feLivreeTotale(c,bls))continue; // 23/11/2026 (Matthias) : pas de facturation des livraisons partielles pour le moment
     const cli=(S.rows[MODS.clients.t]||[]).find(x=>x.id===ids(c.Client)[0]);
     out.push({c,k,cli,bls,mt,fa,reste:mt-fa,ctr:contrats[k],livr:bls.map(b=>b.Date).filter(Boolean).sort().pop()||feMois(c['Date Livraison']),q:file[k]});
