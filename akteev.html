@@ -2674,6 +2674,15 @@ const finJ=v=>{try{return JSON.parse(v||'null')}catch(e){return null}};
 const finMoisPlus=(m,k)=>{const d=new Date(m+'-01T12:00');d.setMonth(d.getMonth()+k);return d.toISOString().slice(0,7)};
 const finJour=(d,k)=>{const x=new Date(d+'T12:00');x.setDate(x.getDate()+k);return x.toISOString().slice(0,10)};
 const finCle=s=>String(s||'').trim().split(/\s+/)[0].toUpperCase();
+/* Ventilation des factures fournisseurs (table 1354497, 02/12/2026) : une facture qui a des lignes de ventilation
+   (multi-affaires : Preciz, relevés Rogle, DHL au prorata du poids…) compte pour ces lignes, affaire par affaire,
+   au lieu de son « N° affaire ». finVent() → {ids: Set des factures ventilées, parts: [{r, aff, ht, four}]}. */
+const T_VENT=1354497;
+function finVent(){const ids=new Set(),parts=[],FF=new Map((S.rows[MODS.ffact?.t]||[]).map(r=>[r.id,r]));
+  for(const v of S.rows[T_VENT]||[])for(const l of (v.Facture||[])){const r=FF.get(l.id);if(!r)continue;ids.add(r.id);
+    const a=((txt(v['N° affaire'])+' '+txt(v.Affaire)).match(/D\d{6}/)||[])[0]||'';
+    parts.push({r,aff:a,ht:(+v['Montant HT']||0)/((v.Facture||[]).length||1),four:txt(r.Fournisseur)||txt(r['Fournisseur lu'])})}
+  return {ids,parts}}
 const finPct=(a,b)=>b?((a-b)/Math.abs(b)):NaN;
 const finEcart=(a,b)=>{const p=finPct(a,b);return`<span style="color:${a>=b?'#15803D':'var(--err)'}">${a>=b?'+':''}${finK(a-b)}${isFinite(p)?` · ${a>=b?'+':''}${pct(p)}`:''}</span>`};
 function finDonnees(){
@@ -2722,8 +2731,8 @@ function finForfaits(X){
 /* Factures fournisseurs rattachées à une affaire (table Factures fournisseurs) : comptées en achats dans la situation,
    quelle que soit la catégorie de la dépense Axonaut (ex. sous-traitance classée « Investissements & maintenance »). 30/11/2026 */
 const finRefN=s=>String(s||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
-function finDepAffaires(){const m=new Map();
-  for(const r of S.rows[MODS.ffact?.t]||[]){const a=(txt(r['N° affaire'])+' '+txt(r.Affaire)).match(/D\d{6}/);if(!a)continue;
+function finDepAffaires(){const m=new Map(),VA=new Map();for(const p of finVent().parts)if(p.aff&&!VA.has(p.r.id))VA.set(p.r.id,[p.aff]);
+  for(const r of S.rows[MODS.ffact?.t]||[]){const a=(txt(r['N° affaire'])+' '+txt(r.Affaire)).match(/D\d{6}/)||VA.get(r.id);if(!a)continue;
     if(r['ID Axonaut'])m.set('id:'+String(r['ID Axonaut']).trim(),a[0]);const n=finRefN(r['N° facture']);if(n)m.set('ref:'+n,a[0])}
   return m}
 /* Situation estimée d'un mois (méthode Akteev) */
@@ -3311,7 +3320,7 @@ function dessinerFactCli(){
 async function vueFinance(){
   document.title='Akteev – Analyse financière';FIN_MODE='fin';
   if(!S.rows[T_STATS])chargement();
-  await Promise.all([charger(T_STATS),charger(MODS.clients.t).catch(()=>[]),charger(MODS.commandes.t).catch(()=>[]),charger(MODS.cf.t).catch(()=>[]),charger(MODS.ffact.t).catch(()=>[])]);
+  await Promise.all([charger(T_STATS),charger(MODS.clients.t).catch(()=>[]),charger(MODS.commandes.t).catch(()=>[]),charger(MODS.cf.t).catch(()=>[]),charger(MODS.ffact.t).catch(()=>[]),charger(T_VENT).catch(()=>[])]);
   const pd=finDonnees().pa.dispo;if(MOI&&pd?.[MOI]&&!Object.keys(FINV.dispo||{}).length)FINV.dispo=pd[MOI];
   dessinerFinance();
 }
@@ -3468,7 +3477,7 @@ async function finEcrire(cle,obj){
 }
 /* Fige la situation estimée d'un mois (appelé par le bouton et par la tâche planifiée du 10 du mois). */
 async function finFiger(m){
-  await Promise.all([charger(T_STATS,true),charger(MODS.ffact.t).catch(()=>[]),charger(MODS.clients.t).catch(()=>[]),charger(MODS.commandes.t).catch(()=>[])]);
+  await Promise.all([charger(T_STATS,true),charger(MODS.ffact.t).catch(()=>[]),charger(T_VENT).catch(()=>[]),charger(MODS.clients.t).catch(()=>[]),charger(MODS.commandes.t).catch(()=>[])]);
   const X=finDonnees();if(!X.F[m])throw new Error('aucune donnée Axonaut pour '+m);
   const FF=finForfaits(X),s=finSituation(X,m,FF),lignes={};for(const[k]of FIN_LIGNES)lignes[k]=Math.round((+s[k]||0)*100)/100;
   const obj={m,le:new Date().toISOString(),par:MOI?titre(MODS.referents.t,(S.rows[MODS.referents.t]||[]).find(r=>r.id===MOI)):'',lignes,det:s.det,forfaits:FF,
@@ -3510,7 +3519,9 @@ function actDonnees(X){
   const chinois=n=>{if(logist.test(n))return null;const k=actMot(n);if(CHN.has(k))return CHN.get(k);if(/dongguan|shenzhen|ningbo|xiamen|guangdong|suzhou|co\.?,?\s*ltd/i.test(n))return n.replace(/(DONGGUAN|SHENZHEN|CO\.?,?LTD|TOOL AND DIE|PRECISION|METAL|TECHNOLOGY)/gi,'').replace(/\s+/g,' ').trim()||n;return null};
   const SD=statsDonnees(),A={},add=(aff,four,ht,src)=>{if(!/^D\d{6}$|^\d{5}$/.test(aff||'')||!ht)return;const ch=chinois(four),k=ch?'C:'+ch:'FR:'+actMot(four);const a=A[aff]||(A[aff]={});const x=a[k]||(a[k]={ch,ax:0,ff:0,cf:0});x[src]+=ht};
   for(const x of SD.A)add(x.aff,x.four,x.ht,'ax');
-  for(const r of S.rows[MODS.ffact?.t]||[]){if(txt(r.Devise)&&!/EUR/i.test(txt(r.Devise)))continue;const aff=(txt(r['N° affaire']).match(/D\d{6}/)||[])[0];add(aff,txt(r.Fournisseur)||txt(r['Fournisseur lu']),+r['Montant HT']||0,'ff')}
+  const VT=finVent();
+  for(const r of S.rows[MODS.ffact?.t]||[]){if(VT.ids.has(r.id))continue;if(txt(r.Devise)&&!/EUR/i.test(txt(r.Devise)))continue;const aff=(txt(r['N° affaire']).match(/D\d{6}/)||[])[0];add(aff,txt(r.Fournisseur)||txt(r['Fournisseur lu']),+r['Montant HT']||0,'ff')}
+  for(const p of VT.parts){if(txt(p.r.Devise)&&!/EUR/i.test(txt(p.r.Devise)))continue;add(p.aff,p.four,p.ht,'ff')} // factures ventilées
   for(const c of S.rows[MODS.cf.t]||[]){if(/annul/i.test(txt(c.Statut))||(txt(c.Devise)&&!/EUR/i.test(txt(c.Devise))))continue;const affs=(c.Affaire||[]).map(x=>finCle(x.value)).filter(Boolean);
     const tot=+String(txt(c.Total)).replace(/\s/g,'').replace(',','.').replace(/[^\d.-]/g,'')||0;for(const a of affs)add(a,txt(c.Fournisseur),tot/affs.length,'cf')}
   const TA={};for(const t of S.rows[MODS.taches.t]||[]){const s=[txt(t.Libellé),txt(t.Tâche),txt(t.Affaire)].join(' ');const a=(s.match(/D\d{6}/)||[])[0];if(!a)continue;const z=TA[a]||(TA[a]=new Set());if(/fraisage/i.test(s))z.add('F');if(/tournage/i.test(s))z.add('T')}
@@ -3582,7 +3593,9 @@ function finBrancherActivite(){
 function finMargeAff(X){
   const SD=statsDonnees(),ak={},ff={},akN={},ffN={},ffF={},cfNF={};
   const motF=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[^a-z0-9 ]/g,' ').split(/\s+/).filter(w=>w.length>2&&!['sas','sarl','ste','groupe','societe','the','les'].includes(w))[0]||'';
-  for(const f of S.rows[MODS.ffact?.t]||[]){const a=finCle(txt(f['N° affaire']));if(/^D\d{6}$/.test(a)){ff[a]=(ff[a]||0)+(+f['Montant HT']||0);ffN[a]=(ffN[a]||0)+1;(ffF[a]=ffF[a]||new Set()).add(motF(txt(f.Fournisseur)||txt(f['Fournisseur lu'])))}}
+  const VT=finVent(),ffAdd=(a,ht,four)=>{ff[a]=(ff[a]||0)+ht;ffN[a]=(ffN[a]||0)+1;(ffF[a]=ffF[a]||new Set()).add(motF(four))};
+  for(const f of S.rows[MODS.ffact?.t]||[]){if(VT.ids.has(f.id))continue;const a=finCle(txt(f['N° affaire']));if(/^D\d{6}$/.test(a))ffAdd(a,+f['Montant HT']||0,txt(f.Fournisseur)||txt(f['Fournisseur lu']))}
+  for(const p of VT.parts)if(/^D\d{6}$/.test(p.aff))ffAdd(p.aff,p.ht,p.four); // factures ventilées (table 1354497)
   for(const c of S.rows[MODS.cf.t]||[]){if(/annul/i.test(txt(c.Statut))||(txt(c.Devise)&&!/EUR/i.test(txt(c.Devise))))continue;
     const affs=(c.Affaire||[]).map(x=>finCle(x.value)).filter(Boolean);if(!affs.length)continue;
     const tot=+String(txt(c.Total)).replace(/\s/g,'').replace(',','.').replace(/[^\d.-]/g,'')||0;for(const a of affs){ak[a]=(ak[a]||0)+tot/affs.length;akN[a]=(akN[a]||0)+1;
@@ -3683,7 +3696,9 @@ function finBrancherMarge(o){
 }
 function finAchatsAff(X){
   const SD=statsDonnees(),ak={},ff={};
-  for(const f of S.rows[MODS.ffact?.t]||[]){const a=finCle(txt(f['N° affaire']));if(/^D\d{6}$/.test(a))ff[a]=(ff[a]||0)+(+f['Montant HT']||0)} // factures fournisseurs affectées (table 1318208)
+  const VT=finVent();
+  for(const f of S.rows[MODS.ffact?.t]||[]){if(VT.ids.has(f.id))continue;const a=finCle(txt(f['N° affaire']));if(/^D\d{6}$/.test(a))ff[a]=(ff[a]||0)+(+f['Montant HT']||0)} // factures fournisseurs affectées (table 1318208)
+  for(const p of VT.parts)if(/^D\d{6}$/.test(p.aff))ff[p.aff]=(ff[p.aff]||0)+p.ht; // factures ventilées (table 1354497)
   for(const c of S.rows[MODS.cf.t]||[]){if(/annul/i.test(txt(c.Statut))||(txt(c.Devise)&&!/EUR/i.test(txt(c.Devise))))continue;
     const affs=(c.Affaire||[]).map(x=>finCle(x.value)).filter(Boolean);if(!affs.length)continue;
     const tot=+String(txt(c.Total)).replace(/\s/g,'').replace(',','.').replace(/[^\d.-]/g,'')||0;for(const a of affs)ak[a]=(ak[a]||0)+tot/affs.length}
