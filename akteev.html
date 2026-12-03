@@ -3093,7 +3093,7 @@ function feListe(){
     const bls=ids(c.BL).map(i=>S.rows[MODS.bl.t].find(b=>b.id===i)).filter(b=>b&&/validé|expédié/i.test(txt(b.Statut)));
     if(st!=='Livrée'&&!bls.length)continue;
     const k=feAff(c),mt=+c['Montant HT (€)']||0,fa=X.factAff[k]||0;
-    if(file[k]?.statut==='Créée'&&(file[k].mail_le||String(file[k].cree_le||'').slice(0,10)!==auj()))continue; // facture créée et envoyée (ou d'un jour précédent) : plus à éditer (02/12/2026)
+    if(file[k]?.statut==='Créée'&&(file[k].mail_le||String(file[k].cree_le||'').slice(0,10)!==auj()))continue; // facture créée et envoyée (ou d'un jour précédent) : plus à éditer (02/12/2026, republié le 03/12)
     if((mt?mt-fa<=1:fa>0)&&file[k]?.statut!=='Créée')continue;
     if(!feLivreeTotale(c,bls))continue; // 23/11/2026 (Matthias) : pas de facturation des livraisons partielles pour le moment
     const cli=(S.rows[MODS.clients.t]||[]).find(x=>x.id===ids(c.Client)[0]);
