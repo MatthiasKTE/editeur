@@ -3003,7 +3003,7 @@ function dessinerCompta(){
    .cpf label{font-size:12px;color:var(--mut);display:flex;flex-direction:column;gap:2px}tr.cpG td{background:#F4F6FA;font-weight:600}
    #cpT th{cursor:pointer;user-select:none}#cpT tbody tr[data-id]{cursor:pointer}.cpPay{padding:2px 8px;font-size:12px}.cpPdf{font-weight:600}</style>
   <div class="entete"><h1>Comptabilité</h1><span class="sous">Factures fournisseurs · ${lib}</span>
-   <div class="act"><button class="btn" id="cpCsv">${ico('cal')}Exporter (CSV)</button><button class="btn" id="cpMaj">Recharger</button></div></div>
+   <div class="act"><button class="btn" onclick="ffactPdfEchues(this)" title="PDF des factures fournisseurs dont l’échéance est passée et qui ne sont pas payées (À payer / Litige)">${ico('dl')}PDF factures échues</button><button class="btn" id="cpCsv">${ico('cal')}Exporter (CSV)</button><button class="btn" id="cpMaj">Recharger</button></div></div>
   ${cpOnglets()}
   <div class="kpis" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr))">
    ${kpi('',`Échues non payées`,ech,'echu')}${kpi('',`Échéance ≤ 7 jours`,sem,'sem')}${kpi('',`Reste ${MOIS_LONG(a.slice(0,7))}`,mois,'mois')}${kpi('',MOIS_LONG(mSuiv),suiv,'suiv')}${kpi('',`Total à payer`,NP,'tout')}</div>
