@@ -4633,6 +4633,40 @@ async function cfDonnees(cf){
     tva:fr,bil,dev:txt(cf.Devise)||txt(four.Devise)||'EUR',total:Math.round(lignes.reduce((s,x)=>s+x.mt,0)*100)/100,
     gravure:grav?{oui:/oui/i.test(grav[1]),precision:(grav[2]||'').trim()}:null,lesLignes:pieces.length};
 }
+/* Vignettes des commandes fournisseurs (03/12/2026, règle du 21/10/2026 : une vignette par ligne dès qu'elle existe).
+   Pour chaque ligne pièce : ligne du devis client de l'affaire retrouvée par repère (« Rep01 », « rep. 3 » dans la réf.
+   fournisseur, la désignation ou les précisions), sinon par la réf. client du devis (« réf. R401-b ») présente dans la
+   désignation de la CF, sinon par désignation identique. Image = « Vignette PDF » de la ligne du devis (PNG couleur),
+   sinon PNG de <Dossier SharePoint du devis>/02_Chiffrage/Vignettes (même repère, Graph silencieux). Pas de vignette
+   trouvée = ligne sans vignette, sans bloquer. Les CF déjà émises ne sont pas rééditées. */
+async function cfVignettes(D){
+  await Promise.all([charger(MODS.devis.t),charger(1261171)].map(p=>p.catch(()=>{})));
+  const DV=new Map((S.rows[MODS.devis.t]||[]).map(d=>[d.id,d])),LD=new Map((S.rows[1261171]||[]).map(l=>[l.id,l]));
+  const C=S.rows[MODS.commandes.t]||[],tous=D.affaires.length?D.affaires:(D.unique?[D.unique]:[]);
+  const lignesDe=affs=>affs.flatMap(a=>ids(a.Devis).map(i=>DV.get(i)).filter(Boolean).flatMap(dv=>ids(dv['Lignes de devis']).map(i=>LD.get(i)).filter(Boolean).map(l=>({l,dv}))));
+  const repDe=x=>{const t=[txt(x.l['Réf. fournisseur']),x.l.Description,...x.prec].join(' ');
+    const m=[...t.matchAll(/(?:^|[^a-z0-9])(?:rep|repère)\.?\s*0*(\d{1,3})(?![\d-])/gi)].map(a=>+a[1]);return new Set(m).size===1?m[0]:null};
+  const refDe=d=>{const m=String(d||'').match(/r[ée]f\.?\s*(?:client\s*)?[:]?\s*([A-Z0-9][\w./-]*[\w])/i);return m&&m[1].length>=4?m[1]:''};
+  const coeur=d=>norm(String(d||'').replace(/,?\s*r[ée]f\..*$/i,'')).replace(/[^a-z0-9]+/g,' ').trim();
+  const nP=D.lignes.filter(x=>!x.fr).length;
+  for(const x of D.lignes){if(x.fr)continue;
+    const L=lignesDe(x.aff?[x.aff]:tous);if(!L.length)continue;
+    const r=repDe(x),dc=norm(x.l.Description);let t=null;
+    // Devis d'ensemble (une ligne « Outillage complet » pour plusieurs pièces commandées) : sa vignette n'est pas
+    // celle de la pièce → vignettes SharePoint par repère uniquement.
+    if(L.length===1&&nP>1){x.vigRep=r;x.vigDv=L[0].dv;continue}
+    if(r!=null)t=L.filter(o=>String(txt(o.l.Rep)).trim()!==''&&+txt(o.l.Rep)===r);
+    if(!t||t.length!==1){const u=L.filter(o=>{const f=refDe(o.l.Description);return f&&dc.includes(norm(f))});if(u.length===1)t=u}
+    if(!t||t.length!==1){const u=L.filter(o=>coeur(o.l.Description)&&coeur(o.l.Description)===coeur(x.l.Description));if(u.length===1)t=u}
+    if(!t||t.length!==1){x.vigRep=r;x.vigDv=L.length&&new Set(L.map(o=>o.dv.id)).size===1?L[0].dv:null;continue}
+    const o=t[0];x.vigRep=+txt(o.l.Rep)||r;x.vigDv=o.dv;
+    const v=String(o.l['Vignette PDF']||'');if(/^data:image\/(png|jpe?g);base64,/i.test(v))x.vig=v}
+  // Repli : vignettes SharePoint du dossier du devis (même repère)
+  for(const x of D.lignes){if(x.fr||x.vig||x.vigRep==null||!x.vigDv)continue;
+    try{await cmpChargerVigSP(x.vigDv);const u=cmpVigSP(x.vigDv,x.vigRep);if(!u)continue;
+      const b=await fetch(u).then(r=>{if(!r.ok)throw new Error(r.status);return r.blob()});
+      x.vig=await new Promise((ok,ko)=>{const fr=new FileReader();fr.onload=()=>ok(fr.result);fr.onerror=ko;fr.readAsDataURL(b)})}catch(e){console.warn('vignette CF',e.message)}}
+  D.vig=D.lignes.filter(x=>x.vig).length;return D}
 async function cfConstruirePDF(D){
   await chargerScript(CF_JSPDF);
   const {jsPDF}=window.jspdf,doc=new jsPDF({unit:'mm',format:'a4',compress:true}),F=await cfPolice(doc);
@@ -4687,17 +4721,20 @@ async function cfConstruirePDF(D){
   let cx=G;cles.forEach(([a,b],i)=>{st(7.5,false,GRIS);txtA(a,cx+2.5,y+2);bloc(b,cx+2.5,y+5.5,cw[i]-5,{t:10,g:true,lh:1.25});cx+=cw[i]});
   y+=hb+7;
   // Tableau
-  const c0=24,cQ=14,cP=28,cM=28,cD=DR-G-c0-cQ-cP-cM,xD=G+c0,xQ=xD+cD,xP=xQ+cQ,xM=xP+cP;
-  const tete=()=>{const E=[['Réf.','Ref.',G+1,0],['Désignation','Description',xD+1,0],['Qté','Qty',xQ+cQ-1,1],['P.U. HT','Unit price',xP+cP-1,1],['Montant HT','Amount',xM+cM-1,1]];
+  const VG=!!D.vig,c0=VG?16:24,cQ=14,cP=28,cM=28,cD=DR-G-c0-cQ-cP-cM,xD=G+c0,xQ=xD+cD,xP=xQ+cQ,xM=xP+cP;
+  const tete=()=>{const E=[[VG?'':'Réf.',VG?'':'Ref.',G+1,0],['Désignation','Description',xD+1,0],['Qté','Qty',xQ+cQ-1,1],['P.U. HT','Unit price',xP+cP-1,1],['Montant HT','Amount',xM+cM-1,1]];
     E.forEach(([f,e,x,r])=>{st(9.5,true,BLEU);txtA(f,x,y,r?{align:'right'}:{});if(bil){st(8,false,BLEU);txtA(e,x,y+4,r?{align:'right'}:{})}});y+=bil?9:5.5;trait(G,y,DR,y)};
   const saut=h=>{if(y+h>272){doc.addPage();entete();y=18;tete();y+=1.5}};
   tete();y+=1.5;
   for(const x of D.lignes){if(x.fr||!x.mt&&x.mt!==0)continue;
     const precs=x.prec.join('\n'),aL=D.multi&&x.v?(x.v==='stock'?'Stock':x.v==='maint'?'Maintenance':x.v==='inv'?T('Investissement','Capex'):x.v==='conso'?T('Consommables','Consumables'):`${T('Affaire','Job')} ${txt(x.aff?.['N° affaire'])}`):'';
-    const h=hBloc(x.l.Description||'',cD-2,9.75,true)+(precs?hBloc(precs,cD-2,8.5,false):0)+(aL?4:0)+3;
+    const rf=txt(x.l['Réf. fournisseur']),rfL=VG&&rf?`${T('Réf. fournisseur','Supplier ref.')} : ${rf}`:'';
+    const h=Math.max(hBloc(x.l.Description||'',cD-2,9.75,true)+(precs?hBloc(precs,cD-2,8.5,false):0)+(rfL?hBloc(rfL,cD-2,8.5,false):0)+(aL?4:0)+3,VG&&x.vig?15:0);
     saut(h);const y0=y;let yy=bloc(x.l.Description||'',xD+1,y0,cD-2,{t:9.75,g:true});
-    if(precs)yy=bloc(precs,xD+1,yy,cD-2,{t:8.5,c:[60,60,60]});if(aL){st(8.5,true,BLEU);txtA(aL,xD+1,yy+0.3);yy+=4}
-    bloc(txt(x.l['Réf. fournisseur']),G+1,y0+0.5,c0-2,{t:8.5,c:GRIS});
+    if(precs)yy=bloc(precs,xD+1,yy,cD-2,{t:8.5,c:[60,60,60]});if(rfL)yy=bloc(rfL,xD+1,yy,cD-2,{t:8.5,c:GRIS});if(aL){st(8.5,true,BLEU);txtA(aL,xD+1,yy+0.3);yy+=4}
+    if(!VG)bloc(rf,G+1,y0+0.5,c0-2,{t:8.5,c:GRIS});
+    else if(x.vig){try{const ip=doc.getImageProperties(x.vig),k=Math.min(13/ip.width,13/ip.height),iw=ip.width*k,ih=ip.height*k;
+      doc.addImage(x.vig,/^data:image\/png/i.test(x.vig)?'PNG':'JPEG',G+(c0-iw)/2,y0+(13-ih)/2,iw,ih);yy=Math.max(yy,y0+13.5)}catch(e){console.warn('vignette',e)}}
     const q=Number.isInteger(x.q)?String(x.q):String(x.q).replace('.',',');
     st(9.75);txtA(q,xQ+cQ-1,y0,{align:'right'});txtA(cfEur(x.pu,dev),xP+cP-1,y0,{align:'right'});txtA(cfEur(x.mt,dev),xM+cM-1,y0,{align:'right'});
     y=Math.max(yy,y0+5)+1.5;trait(G,y,DR,y);y+=1.5}
@@ -4737,6 +4774,7 @@ async function cfEditer(row){
   if(b){b.disabled=true;b.textContent='Création du PDF…'}
   try{
     const D=await cfDonnees(row),num=txt(row['N° CF']);
+    if(b)b.textContent='Recherche des vignettes…';try{await jetonGraph(['Files.ReadWrite.All'])}catch(e){}await cfVignettes(D).catch(e=>console.warn('vignettes CF',e));if(b)b.textContent='Création du PDF…';
     if(!D.lesLignes){toast(`${num} n’a aucune ligne.`,true);return fin()}
     if(!txt(row.Fournisseur)){toast('Choisissez le fournisseur.',true);return fin()}
     if(D.sansAff||(!D.multi&&!D.stock&&!D.maint&&!D.inv&&!D.conso&&!D.unique&&!D.affaires.length)){toast('Affectation incomplète : cliquez sur « Affecter les lignes ».',true);return fin()}
