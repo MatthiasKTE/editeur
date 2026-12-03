@@ -717,7 +717,9 @@ function majCompteurs(){
   if(eD&&RD&&RC){const L=ddpListe(RD,RC),n=L.filter(x=>x.etat==='complet').length;eD.textContent=L.length||'';eD.title=n?n+' DDP avec toutes les réponses sur '+L.length+' en cours':L.length+' DDP en cours'}
   const eA=$('nb_amelio'),RA=S.rows[MODS.amelio.t];if(eA&&RA){const n=RA.filter(amelioAuJour).length;eA.textContent=n||'';const it=eA.parentElement,s=amelioEtatMenu();it.classList.remove('alerteO','alerteR');if(s.c)it.classList.add(s.c);it.title=[s.t,n+' amélioration(s) à l’ordre du jour'].filter(Boolean).join(' · ')}
   const eF=$('nb_ffact'),RF=S.rows[MODS.ffact.t];if(eF&&RF){const a=auj(),ech=RF.filter(r=>ffactAPayer(r)&&r['Échéance']&&r['Échéance']<a).length,ctl=RF.filter(ffactAControler).length;eF.textContent=(ech+ctl)||'';eF.title=ech+' facture(s) échue(s) non payée(s), '+ctl+' écart(s) à contrôler'}
-  const eC=$('nb_compta');if(eC&&RF){const a=auj(),n=RF.filter(r=>ffactAPayer(r)&&r['Échéance']&&r['Échéance']<a).length;eC.textContent=n||'';eC.title=n+' facture(s) fournisseur échue(s) non payée(s)'}
+  const eC=$('nb_compta');if(eC){ // nombre de factures à éditer (03/12/2026, demande de Matthias)
+    if(S.rows[T_LBL]&&S.rows[T_LARC]&&S.rows[1261171]&&S.rows[T_STATS]&&S.rows[MODS.commandes.t]&&S.rows[MODS.bl.t]){let n=0;try{n=feListe().filter(x=>x.q?.statut!=='Créée').length}catch(e){}eC.textContent=n||'';eC.title=n+' affaire(s) livrée(s) à facturer'}
+    else if(!window._feCptCharge){window._feCptCharge=true;feCharger().then(majCompteurs).catch(()=>{})}}
   const eP=$('nb_depot'),RP=MODS.depot&&S.rows[MODS.depot.t];if(eP&&RP){const n=RP.filter(r=>txt(r.Statut)==='À traiter').length;eP.textContent=n||'';eP.title=n+' mail(s) à traiter'}
   const eM=$('nb_charges');if(eM&&S.rows[T_PLAN]&&S.rows[T_MACH]&&S.rows[MODS.commandes.t]){const n=[...chmCalcul().out.values()].filter(x=>x.retard).length;eM.textContent=n||'';eM.title=n+' affaire(s) dont la fin prévue dépasse le délai'}
   const eN=$('nb_nc'),RN=S.rows[MODS.nc.t];if(eN&&RN){const n=RN.filter(ncOuverte).length;eN.textContent=n||'';eN.title=n+' non-conformité(s) à traiter'}
