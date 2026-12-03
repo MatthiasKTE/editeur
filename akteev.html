@@ -3066,6 +3066,15 @@ function feEcheance(date,cond){
   return{d,regle:r};
 }
 function feParam(){const r=(S.rows[T_STATS]||[]).find(x=>txt(x.Mois)==='FACT-PARAM');return r?finJ(r.Factures)||{}:{}}
+/* Affaires basculées à la main dans « Factures à éditer » (bouton de la fiche commande, Matthias seul – 03/12/2026) :
+   FACT-PARAM.forcees = {D26xxxx:{le,par}}. Elles sont listées même si elles ne sont pas (entièrement) livrées ; la bascule tombe
+   d'elle-même dès qu'une facture de l'affaire est créée après elle dans Akteev. */
+function feForcee(k,file){const f=(feParam().forcees||{})[k];if(!f)return null;const q=(file||feFile())[k];if(q?.statut==='Créée'&&String(q.cree_le||'')>String(f.le||''))return null;return f}
+async function feBasculer(k,oui){
+  await charger(T_STATS,true);const P=feParam();P.forcees=P.forcees||{};
+  if(oui)P.forcees[k]={le:new Date().toISOString(),par:SESSION?.nom||(MOI?titre(MODS.referents.t,(S.rows[MODS.referents.t]||[]).find(r=>r.id===MOI)):'')||'Akteev'};else delete P.forcees[k];
+  await finEcrire('FACT-PARAM',P);
+}
 function feFile(){const o={};for(const r of S.rows[T_STATS]||[]){const m=txt(r.Mois);if(/^FACT-D\d{6}/.test(m)){const v=finJ(r.Factures);if(v)o[m.slice(5)]={...v,_row:r}}}return o}
 async function feCharger(){
   await Promise.all([charger(MODS.commandes.t),charger(MODS.bl.t),charger(MODS.arc.t),charger(MODS.clients.t),charger(T_STATS)]);
@@ -3091,13 +3100,13 @@ function feListe(){
   for(const c of S.rows[MODS.commandes.t]||[]){
     const st=txt(c.Statut);if(/soldée|annulée|perdu/i.test(st))continue;
     const bls=ids(c.BL).map(i=>S.rows[MODS.bl.t].find(b=>b.id===i)).filter(b=>b&&/validé|expédié/i.test(txt(b.Statut)));
-    if(st!=='Livrée'&&!bls.length)continue;
-    const k=feAff(c),mt=+c['Montant HT (€)']||0,fa=X.factAff[k]||0;
+    const k=feAff(c),mt=+c['Montant HT (€)']||0,fa=X.factAff[k]||0,force=feForcee(k,file);
+    if(!force&&st!=='Livrée'&&!bls.length)continue;
     if(file[k]?.statut==='Créée'&&(file[k].mail_le||String(file[k].cree_le||'').slice(0,10)!==auj()))continue; // facture créée et envoyée (ou d'un jour précédent) : plus à éditer (02/12/2026, republié le 03/12)
     if((mt?mt-fa<=1:fa>0)&&file[k]?.statut!=='Créée')continue;
-    if(!feLivreeTotale(c,bls))continue; // 23/11/2026 (Matthias) : pas de facturation des livraisons partielles pour le moment
+    if(!force&&!feLivreeTotale(c,bls))continue; // 23/11/2026 (Matthias) : pas de facturation des livraisons partielles pour le moment
     const cli=(S.rows[MODS.clients.t]||[]).find(x=>x.id===ids(c.Client)[0]);
-    out.push({c,k,cli,bls,mt,fa,reste:mt-fa,ctr:contrats[k],livr:bls.map(b=>b.Date).filter(Boolean).sort().pop()||feMois(c['Date Livraison']),q:file[k]});
+    out.push({c,k,cli,bls,mt,fa,reste:mt-fa,ctr:contrats[k],livr:bls.map(b=>b.Date).filter(Boolean).sort().pop()||feMois(c['Date Livraison']),q:file[k],force});
   }
   return out.sort((a,b)=>(a.livr||'')<(b.livr||'')?-1:1);
 }
@@ -3161,15 +3170,16 @@ async function dessinerFactEdit(){
    <div class="act"><button class="btn p" id="feGo" disabled>${ico('crayon')}Édition des factures</button><button class="btn" id="feMaj">Recharger</button></div></div>
   ${cpOnglets()}
   <div class="card" style="padding:0"><div class="tw"><table class="l" id="feT"><thead><tr><th style="width:30px"><input type="checkbox" id="feTout"></th><th>Livrée le</th><th>Affaire</th><th>Client</th><th>N° cde client</th><th>BL</th><th class="n">Commande HT</th><th class="n">Déjà facturé</th><th class="n">À facturer HT</th><th>Facture</th></tr></thead><tbody>
-  ${L.map(x=>`<tr><td><input type="checkbox" class="feC" value="${x.k}" ${FEV.sel.includes(x.k)?'checked':''} ${x.q?.statut==='Créée'?'disabled':''}></td><td>${dfr(x.livr)}</td><td class="prim"><a href="#/commandes/${x.c.id}">${esc(x.k)}</a></td><td>${esc(txt(x.c.Client))}${x.cli?.['ID Axonaut']?'':' <span style="color:var(--err)" title="client sans ID Axonaut">⚠</span>'}</td>
+  ${L.map(x=>`<tr><td><input type="checkbox" class="feC" value="${x.k}" ${FEV.sel.includes(x.k)?'checked':''} ${x.q?.statut==='Créée'?'disabled':''}></td><td>${dfr(x.livr)}</td><td class="prim"><a href="#/commandes/${x.c.id}">${esc(x.k)}</a>${x.force?` <span class="badge" style="background:#FEF3C7;color:#92400E" title="Basculée à la main le ${esc(dfr(String(x.force.le||'').slice(0,10)))}${x.force.par?' par '+esc(x.force.par):''}">à la main</span> <button class="btn feRetF" data-k="${x.k}" title="Retirer cette affaire des factures à éditer">✕</button>`:''}</td><td>${esc(txt(x.c.Client))}${x.cli?.['ID Axonaut']?'':' <span style="color:var(--err)" title="client sans ID Axonaut">⚠</span>'}</td>
    <td>${esc(x.c['N° Cde Client']||'')}</td><td>${x.bls.map(b=>esc(b['N° BL'])).join('<br>')||'<span class="mut">—</span>'}</td><td class="n">${finE(x.mt)}</td><td class="n">${x.fa?finE(x.fa):'<span class="mut">—</span>'}</td><td class="n"><b>${finE(x.reste)}</b></td><td>${st(x)}</td></tr>`).join('')}
   </tbody><tfoot><tr><td colspan="8">Total</td><td class="n">${finE(tot)}</td><td></td></tr></tfoot></table></div>${L.length?'':'<div class="vide">Aucune affaire livrée à facturer</div>'}</div>
-  <div style="color:var(--mut);font-size:12px;margin:8px 2px">Livrée = commande au statut Livrée ou avec un BL validé / expédié (hors soldée, annulée, perdue). Déjà facturé = factures Axonaut de l'affaire. Le numéro de facture est attribué par Axonaut à la création.</div>`;
+  <div style="color:var(--mut);font-size:12px;margin:8px 2px">Livrée = commande au statut Livrée ou avec un BL validé / expédié (hors soldée, annulée, perdue) ; « à la main » = affaire basculée depuis sa fiche (bouton « Factures à éditer »). Déjà facturé = factures Axonaut de l'affaire. Le numéro de facture est attribué par Axonaut à la création.</div>`;
   $('main').innerHTML=h;cpBrancherOnglets();
   const maj=()=>{FEV.sel=[...document.querySelectorAll('.feC:checked')].map(c=>c.value);const b=$('feGo');b.disabled=!FEV.sel.length;b.innerHTML=`${ico('crayon')}Édition des factures${FEV.sel.length?' ('+FEV.sel.length+')':''}`};
   document.querySelectorAll('.feC').forEach(c=>c.onchange=maj);$('feTout').onchange=e=>{document.querySelectorAll('.feC:not(:disabled)').forEach(c=>c.checked=e.target.checked);maj()};maj();
   $('feMaj').onclick=async()=>{S.rows[T_LBL]=null;S.rows[T_LARC]=null;await Promise.all([charger(MODS.commandes.t,true),charger(MODS.bl.t,true),charger(MODS.arc.t,true),charger(T_STATS,true)]);dessinerFactEdit()};
   document.querySelectorAll('.feCree').forEach(b=>b.onclick=()=>feCreer(b.dataset.k,b));
+  document.querySelectorAll('.feRetF').forEach(b=>b.onclick=async()=>{if(!confirm(`Retirer ${b.dataset.k} des factures à éditer ?`))return;b.disabled=true;try{await feBasculer(b.dataset.k,false);toast(b.dataset.k+' retirée des factures à éditer');FEV.sel=FEV.sel.filter(k=>k!==b.dataset.k);dessinerFactEdit()}catch(e){toast('Échec : '+e.message,true);b.disabled=false}});
   document.querySelectorAll('.feMail').forEach(b=>b.onclick=()=>feMail(b.dataset.k,b));
   $('feGo').onclick=()=>{const Lx=feListe();FEV.brouillons={};for(const k of FEV.sel){const x=Lx.find(y=>y.k===k);if(x)FEV.brouillons[k]=x.q?.brouillon||feBrouillon(x)}FEV.i=0;FEV.mode='edit';dessinerFactEditeur()};
 }
@@ -4148,6 +4158,7 @@ function dessinerFiche(){
     ${k==='cf'&&!nouveau?`<a class="btn" href="#/affecter/${row.id}" title="Affecter la commande à une affaire, au stock, à la maintenance, aux investissements, aux consommables, ou ligne par ligne">Affecter les lignes</a>`:''}
     ${k==='cf'&&!nouveau&&peutEcrire('cf')?`<button class="btn" id="bCfPdf" title="Crée le PDF de la commande et l’enregistre dans SharePoint (registre + dossier de chaque affaire)">${ico('pdf')}Éditer la commande</button><button class="btn p" id="bCfEnv" title="${row.PDF?'Mail au fournisseur avec la commande en pièce jointe':'Éditez d’abord la commande (PDF)'}" ${row.PDF?'':'disabled'}>${ico('mail')}Envoyer au fournisseur</button>`:''}
     ${k==='commandes'&&!nouveau&&peutEcrire('taches')?`<button class="btn vert" id="bFT" title="Créer à la main une tâche ou une fiche atelier (PDF) rattachée à cette commande">${ico('plus')}Tâche / fiche atelier</button>`:''}
+    ${k==='commandes'&&!nouveau&&estAdmin()&&montants()?`<button class="btn" id="bFE" title="Faire apparaître cette affaire dans Comptabilité › Factures à éditer, même si elle n’est pas (entièrement) livrée">${ico('euro')}Factures à éditer</button>`:''}
     ${k==='commandes'&&!nouveau&&peutEcrire('bl')?`<button class="btn p" id="bBL">${ico('bl')}Créer un BL</button>`:''}
     ${devisCde&&peutVoir('devis')?`<a class="btn" href="${EDITEUR}?devis=${encodeURIComponent(devisCde)}" target="_blank">${ico('ext')}Devis / ARC dans l’éditeur</a>`:''}
     ${!nouveau&&m.editeur!=='devis'&&k!=='referents'?'':''}
@@ -4173,6 +4184,11 @@ function dessinerFiche(){
   if($('bCfEnv'))$('bCfEnv').onclick=()=>cfEnvoyer(SALE.row);
   document.querySelectorAll('#main [data-fat]').forEach(b=>b.onclick=async()=>{try{await charger(MODS.commandes.t);const c=(S.rows[MODS.commandes.t]||[]).find(x=>x.id===ids(SALE.row.Commande)[0]);if(!c)return toast('Commande de la tâche introuvable',true);await creerTacheFiche(c,'fiche',b.dataset.fat)}catch(e){toast('Erreur : '+e.message,true)}});
   if($('bFT')){$('bFT').onclick=()=>creerTacheFiche(SALE.row,'tache').catch(e=>toast('Erreur : '+e.message,true));prechargerMSAL()}
+  if($('bFE')){const b=$('bFE'),k=finCle(SALE.row['N° affaire']);
+    const maj=()=>{const f=feForcee(k);b.dataset.f=f?'1':'';b.className='btn'+(f?' vert':'');b.innerHTML=`${ico('euro')}${f?'✓ Dans les factures à éditer':'Basculer en factures à éditer'}`;b.title=f?`Basculée le ${dfr(String(f.le||'').slice(0,10))}${f.par?' par '+f.par:''} – cliquer pour la retirer de la liste`:'Faire apparaître cette affaire dans Comptabilité › Factures à éditer, même si elle n’est pas (entièrement) livrée'};
+    charger(T_STATS).then(maj).catch(()=>{});
+    b.onclick=async()=>{const oui=!b.dataset.f;if(!confirm(oui?`Basculer ${k} dans la liste des factures à éditer (Comptabilité) ?`:`Retirer ${k} de la liste des factures à éditer ?`))return;b.disabled=true;
+      try{await feBasculer(k,oui);toast(oui?`${k} ajoutée aux factures à éditer`:`${k} retirée des factures à éditer`)}catch(e){toast('Échec : '+e.message,true)}b.disabled=false;maj()}}
   if($('bBL'))$('bBL').onclick=()=>fenetreBL(SALE.row).catch(e=>toast('Erreur : '+e.message,true));
   if($('selSt'))$('selSt').onchange=async e=>{const o=stF.select_options.find(x=>x.id==e.target.value);try{const r=await changerStatut(k,SALE.row,o.id,o.value);SALE.row=r;delete SALE.draft[m.statut];dessinerFiche()}catch(er){toast('Échec : '+er.message,true)}};
   if(!nouveau&&m.liees)dessinerLiees(0);
