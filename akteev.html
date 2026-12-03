@@ -483,7 +483,7 @@ const MODS={
    ordreForm:['N° NC','Affaire','Date de détection','Origine','Secteur','Fournisseur','Repère / pièce','Quantité','Description','Décision','Plan d\'action','Responsable','Échéance','Coût direct','Statut','Soldée le']},
  cf:{t:1263348,nom:'Commandes fournisseurs',un:'commande fournisseur',fem:true,ico:'cf',grp:'Achats',cols:['N° CF','Fournisseur','Affectation','Affaire','Date','Délai','Total','Statut','PDF'],statut:'Statut',date:'Date',ref:'Demandeur',num:'N° CF',
    liees:[{nom:'Lignes',t:1263349,lien:'Commande',cols:['Description','Réf. fournisseur','Quantité','Prix unitaire','Montant','Affectation','Affaire'],ordre:'Ordre',ajout:true},{nom:'Factures',mod:'ffact',lien:'CF'}],cacheStatuts:['Annulée']},
- ffact:{t:1318208,nom:'Factures fournisseurs',un:'facture fournisseur',fem:true,ico:'cf',grp:'Achats',cols:['Échéance','Fournisseur lu','N° facture','Date facture','Montant HT','Montant TTC','N° affaire','CF','Rapprochement','Écart HT','Saisie Axonaut','Statut paiement'],
+ ffact:{t:1318208,nom:'Factures fournisseurs',un:'facture fournisseur',fem:true,ico:'cf',grp:'Achats',cols:['Échéance','Fournisseur','Fournisseur lu','N° facture','Date facture','Montant HT','Montant TTC','N° affaire','CF','Rapprochement','Écart HT','Saisie Axonaut','Statut paiement'],
    statut:'Statut paiement',date:'Échéance',num:'N° facture',cacheStatuts:['Payée'],libOuverts:'À payer / litige',ordreStatuts:['À payer','Litige','Payée'],
    ordreForm:['N° facture','Fournisseur','Fournisseur lu','Date facture','Échéance','Échéance calculée','Montant HT','TVA','Montant TTC','Devise','N° affaire','Affaire','CF','Montant CF HT','Écart HT','Rapprochement','Écart accepté','Commentaire','Statut paiement','Saisie Axonaut','ID Axonaut','Source','Boîte mail','Chemin fichier','PDF','Détail lignes','Reçue le','Clé']},
  consult:{t:1274941,nom:'Consultations SST',un:'consultation',fem:true,ico:'ddp',grp:'Achats',cols:['Réf','Devis','Fournisseur','Envoyée le','Réponse','Réponse le','Montant','Délai','Archivage','Dossier réponses'],statut:'Réponse',cacheStatuts:['Annulée']},
@@ -2947,6 +2947,8 @@ function dessinerComptaOnglet(){
   if(CPV.o==='fe')return dessinerFactEdit();
   FIN_MODE='compta';FINV.o=CPV.o;dessinerFinance();
 }
+/* Nom du fournisseur d'une facture : fiche Fournisseurs (lien) si elle existe, sinon le nom lu sur la facture (03/12/2026). */
+const ffNom=r=>txt(r.Fournisseur)||String(r['Fournisseur lu']||'');
 const CP_CHINE=/rogle|tengkoo|kingvow|ruichi|huanxing|xiang|nuocheng|dongguan|shenzhen/i;
 function cpMode(r){const c=String(r.Commentaire||''),f=String(r['Fournisseur lu']||'');
   if(/payée par la SG|Chine/i.test(c)||CP_CHINE.test(f)||(txt(r.Devise)&&txt(r.Devise)!=='EUR'))return'SG';
@@ -2973,21 +2975,21 @@ function dessinerCompta(){
   const toutes=(S.rows[MODS.ffact.t]||[]).map(r=>({r,mode:cpMode(r),ech:r['Échéance']||r['Date facture']||'',dt:r['Date facture']||'',ttc:+r['Montant TTC']||0,ht:+r['Montant HT']||0,st:txt(r['Statut paiement'])||'À payer'}));
   const dansPer=x=>{const d=CPV.base==='ech'?x.ech:x.dt;return d&&d>=d1&&d<=d2+'~'};
   const okSt=x=>CPV.st==='tout'||(CPV.st==='apayer'?x.st!=='Payée':CPV.st==='payee'?x.st==='Payée':x.st==='Litige');
-  const okQ=x=>!q||[x.r['Fournisseur lu'],x.r['N° facture'],x.r['N° affaire'],x.r.Commentaire].some(v=>String(v||'').toLowerCase().includes(q));
+  const okQ=x=>!q||[ffNom(x.r),x.r['Fournisseur lu'],x.r['N° facture'],x.r['N° affaire'],x.r.Commentaire].some(v=>String(v||'').toLowerCase().includes(q));
   const L=toutes.filter(x=>dansPer(x)&&okSt(x)&&(!CPV.mode||x.mode===CPV.mode)&&okQ(x));
   const NP=toutes.filter(x=>x.st!=='Payée'),som=l=>l.reduce((s,x)=>s+x.ttc,0);
   const ech=NP.filter(x=>x.ech&&x.ech<a),sem=NP.filter(x=>x.ech>=a&&x.ech<=a7),mois=NP.filter(x=>x.ech.slice(0,7)===a.slice(0,7)&&x.ech>=a);
   const mSuiv=(()=>{const d=new Date(Date.UTC(an,+a.slice(5,7),1));return d.toISOString().slice(0,7)})(),suiv=NP.filter(x=>x.ech.slice(0,7)===mSuiv);
   const kpi=(l,t,lst,o)=>`<div class="card cpk" data-k="${o||''}"><div class="lab">${t}</div><div class="val">${finE(som(lst))}</div><div class="det">${lst.length} facture${lst.length>1?'s':''}${l?' · '+l:''}</div></div>`;
   const parMode=m=>NP.filter(x=>x.mode===m);
-  const cle={ech:x=>x.ech,dt:x=>x.dt,fo:x=>String(x.r['Fournisseur lu']||'').toLowerCase(),no:x=>String(x.r['N° facture']||''),ht:x=>x.ht,ttc:x=>x.ttc,af:x=>String(x.r['N° affaire']||''),mo:x=>x.mode,st:x=>x.st};
+  const cle={ech:x=>x.ech,dt:x=>x.dt,fo:x=>ffNom(x.r).toLowerCase(),no:x=>String(x.r['N° facture']||''),ht:x=>x.ht,ttc:x=>x.ttc,af:x=>String(x.r['N° affaire']||''),mo:x=>x.mode,st:x=>x.st};
   const k=cle[CPV.tri]||cle.ech;L.sort((x,y)=>{const u=k(x),v=k(y);return(u<v?-1:u>v?1:0)*CPV.sens});
-  const gk={mech:x=>x.ech?x.ech.slice(0,7):'—',mdt:x=>x.dt?x.dt.slice(0,7):'—',fo:x=>x.r['Fournisseur lu']||'—',mo:x=>CP_MODES[x.mode]}[CPV.grp];
+  const gk={mech:x=>x.ech?x.ech.slice(0,7):'—',mdt:x=>x.dt?x.dt.slice(0,7):'—',fo:x=>ffNom(x.r)||'—',mo:x=>CP_MODES[x.mode]}[CPV.grp];
   const lMois=s=>/^\d{4}-\d\d$/.test(s)?MOIS_LONG(s)+(CPV.grp==='mech'&&s<a.slice(0,7)?' (échu)':''):s;
   const col=[['ech','Échéance'],['fo','Fournisseur'],['no','N° facture'],['dt','Date facture'],['ht','HT',1],['ttc','TTC',1],['af','Affaire'],['mo','Paiement'],['st','Statut']];
   const ligne=x=>{const r=x.r,u=String(r['Chemin fichier']||''),retard=x.st!=='Payée'&&x.ech&&x.ech<a,proche=x.st!=='Payée'&&!retard&&x.ech<=a7;
     return`<tr data-id="${r.id}"><td style="${retard?'color:var(--rouge,#C62828);font-weight:600':proche?'color:#E67E22;font-weight:600':''}">${dfr(x.ech)}${r['Échéance calculée']?' <span title="échéance estimée" style="color:var(--mut)">*</span>':''}</td>
-      <td class="prim">${esc(r['Fournisseur lu']||'')}</td><td>${esc(r['N° facture']||'')}</td><td>${dfr(x.dt)}</td>
+      <td class="prim" title="${esc('Lu sur la facture : '+(r['Fournisseur lu']||''))}">${esc(ffNom(r))}</td><td>${esc(r['N° facture']||'')}</td><td>${dfr(x.dt)}</td>
       <td class="n">${finE(x.ht)}</td><td class="n">${finE(x.ttc)}</td><td>${esc(r['N° affaire']||'')}</td><td>${CP_MODES[x.mode]}</td>
       <td>${esc(x.st)}${/^à vérifier/i.test(txt(r.Rapprochement))?' <span title="à vérifier" style="color:#E67E22">●</span>':''}</td>
       <td style="white-space:nowrap">${/^https?:/.test(u)?`<a href="${esc(u)}" target="_blank" rel="noopener" class="cpPdf" title="Ouvrir le PDF (SharePoint)">PDF</a>`:''}${x.st!=='Payée'?` <button class="btn cpPay" data-id="${r.id}" title="Marquer comme payée">Payée</button>`:''}</td></tr>`};
@@ -3040,7 +3042,7 @@ function dessinerCompta(){
     try{await api(`/rows/table/${MODS.ffact.t}/${id}/?user_field_names=true`,{method:'PATCH',body:JSON.stringify({'Statut paiement':'Payée'})});await charger(MODS.ffact.t,true);toast('Facture marquée payée');dessinerCompta()}catch(x){toast('Échec : '+x.message,true);b.disabled=false}});
   $('cpMaj').onclick=async()=>{await charger(MODS.ffact.t,true);dessinerCompta();toast('Données rechargées')};
   $('cpCsv').onclick=()=>{const v=s=>`"${String(s??'').replace(/"/g,'""')}"`,n=x=>String((+x||0).toFixed(2)).replace('.',',');
-    const c=['Échéance;Fournisseur;N° facture;Date facture;HT;TTC;Affaire;Paiement;Statut;PDF'].concat(L.map(x=>[x.ech,v(x.r['Fournisseur lu']),v(x.r['N° facture']),x.dt,n(x.ht),n(x.ttc),v(x.r['N° affaire']),CP_MODES[x.mode],x.st,v(x.r['Chemin fichier'])].join(';'))).join('\r\n');
+    const c=['Échéance;Fournisseur;N° facture;Date facture;HT;TTC;Affaire;Paiement;Statut;PDF'].concat(L.map(x=>[x.ech,v(ffNom(x.r)),v(x.r['N° facture']),x.dt,n(x.ht),n(x.ttc),v(x.r['N° affaire']),CP_MODES[x.mode],x.st,v(x.r['Chemin fichier'])].join(';'))).join('\r\n');
     const u=URL.createObjectURL(new Blob(['﻿'+c],{type:'text/csv'})),l=document.createElement('a');l.href=u;l.download=`factures-fournisseurs-${lib.replace(/\W+/g,'-')}.csv`;l.click();setTimeout(()=>URL.revokeObjectURL(u),2000)};
 }
 /* ---------- Édition des factures clients (20/11/2026) ----------
@@ -5418,7 +5420,7 @@ async function ffactPdfEchues(btn){
     const a=auj(),jours=e=>Math.round((new Date(a+'T00:00')-new Date(e+'T00:00'))/864e5);
     const L=(S.rows[m.t]||[]).filter(r=>r['Échéance']&&r['Échéance']<a&&ffactAPayer(r));
     if(!L.length){toast('Aucune facture fournisseur échue non réglée.');return}
-    const fo=r=>txt(r.Fournisseur)||txt(r['Fournisseur lu'])||'(fournisseur ?)',dev=r=>txt(r.Devise)||'EUR';
+    const fo=r=>ffNom(r)||'(fournisseur ?)',dev=r=>txt(r.Devise)||'EUR';
     const mt=(x,d)=>x===''||x==null?'?':(Math.round((+x||0)*100)/100).toLocaleString('fr-FR',{minimumFractionDigits:2,maximumFractionDigits:2}).replace(/[\u00a0\u202f]/g,' ')+' '+({EUR:'€',USD:'$'}[d]||d);
     const G=new Map();for(const r of L){const f=fo(r);if(!G.has(f))G.set(f,[]);G.get(f).push(r)}
     const grp=[...G.entries()].map(([f,R])=>[f,R.sort((x,y)=>x['Échéance'].localeCompare(y['Échéance'])||x.id-y.id)]).sort((x,y)=>x[1][0]['Échéance'].localeCompare(y[1][0]['Échéance'])||x[0].localeCompare(y[0]));
