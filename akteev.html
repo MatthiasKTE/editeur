@@ -5321,17 +5321,14 @@ function salutVous(c){
   else{const m=adr.split('@')[0].split(/[._]/);if(m.length===2&&m[0].length>1&&m[1].length>1){pre=m[0];fam=m[1]}}
   const k=sansAccent(pre.split('-')[0]);const civ=PRENOMS_F.has(k)?'Madame':PRENOMS_M.has(k)?'Monsieur':'';
   return civ&&fam?`Bonjour ${civ} ${capNom(fam)},`:'Bonjour Madame, Monsieur,'}
-/* Fin de mail variée, plus « humaine » (05/11/2026) : phrase de disponibilité tournante (choisie par le n° du devis)
-   + salutation selon le moment (fin de journée l'après-midi, fin de semaine le jeudi après-midi et le vendredi). */
+/* Fin de mail simple (règle du 03/12/2026, remplace celle du 05/11/2026) : jamais de salutation liée au jour ou à
+   l'heure (« Bon week-end par avance », « Bonne fin de semaine », « Bonne soirée »…), mal placée selon le moment.
+   Phrase de disponibilité + formule courte, choisies par le n° du devis. */
 function finMail(tu,cle){
-  const DISPO=tu?["Je reste à ta disposition pour tout complément d'information.","N'hésite pas à revenir vers moi si tu as la moindre question.",
-      "Je reste à ta disposition si besoin.","Si tu as besoin de précisions, je suis joignable sans souci."]
-    :["Nous restons à votre disposition pour tout complément d'information.","N'hésitez pas à revenir vers nous pour toute question.",
-      "Je reste à votre disposition si besoin.","Si vous avez besoin de précisions, je suis joignable sans souci."];
+  const DISPO=tu?["Restant à ta disposition.","Je reste à ta disposition si besoin."]
+    :["Restant à votre disposition.","Nous restons à votre disposition si besoin."];
+  const SAL=tu?['Cdt,','Bien à toi,','Salutations,']:['Cordialement,','Bien à vous,','Salutations,','Cdt,'];
   let h=0;for(const ch of String(cle||Date.now()))h=(h*31+ch.charCodeAt(0))>>>0;
-  const d=new Date(),j=d.getDay(),pm=d.getHours()>=14;
-  const SAL=(j===5||(j===4&&pm))?['Bonne fin de semaine,','Bon week-end par avance,']:pm?['Bonne fin de journée,','Bonne soirée,']
-    :tu?['Bonne journée,','À bientôt,']:['Bonne journée,','Bien cordialement,'];
   return{dispo:DISPO[h%DISPO.length],sal:SAL[(h>>3)%SAL.length]}}
 /* Texte de réponse : aucun prix ni montant dans le mail (le devis joint les porte), ni durée de validité de l'offre
    (05/11/2026 : elle figure sur le devis seulement) */
