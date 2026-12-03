@@ -3954,7 +3954,7 @@ function dessinerListe(k){
   const neuf=!peutEcrire(k)?'':k==='bl'?`<button class="btn p" onclick="nouveauBL()">${ico('plus')}Nouveau BL</button>`:m.editeur||k==='commandes'?`<a class="btn p" href="${EDITEUR}" target="_blank" title="${k==='commandes'?'Une commande se crée depuis le devis (bouton « Commande reçue » de l’éditeur)':'Numérotation et mise en page dans l’éditeur'}">${ico('plus')}${k==='commandes'?'Commande reçue (éditeur)':nouv(m)}</a>`:`<a class="btn p" href="#/${k}/nouveau">${ico('plus')}${nouv(m)}</a>`;
   const refs=S.rows[MODS.referents.t]||[];
   let h=`<div class="entete"><h1>${m.nom}</h1><span class="sous">${L.length} sur ${R.length}</span><div class="act">
-    ${k==='utilisateurs'&&peutVoir('droits')?`<a class="btn" href="#/droits">${ico('cle')}Droits d’accès par onglet</a>`:''}<button class="btn" onclick="exporter('${k}')">${ico('dl')}Export CSV</button>${neuf}</div></div>${k==='amelio'?amelioBandeau(R):''}${k==='depot'?depotZone():''}${k==='demande'?demandeBandeau(R)+demandeZone():''}
+    ${k==='utilisateurs'&&peutVoir('droits')?`<a class="btn" href="#/droits">${ico('cle')}Droits d’accès par onglet</a>`:''}${k==='ffact'?`<button class="btn" onclick="ffactPdfEchues(this)" title="PDF des factures fournisseurs dont l’échéance est passée et qui ne sont pas payées (À payer / Litige)">${ico('dl')}PDF factures échues</button>`:''}<button class="btn" onclick="exporter('${k}')">${ico('dl')}Export CSV</button>${neuf}</div></div>${k==='amelio'?amelioBandeau(R):''}${k==='depot'?depotZone():''}${k==='demande'?demandeBandeau(R)+demandeZone():''}
   <div class="card"><div class="outils">
     <div class="rech">${ico('loupe')}<input id="lq" placeholder="Filtrer…" value="${esc(E.q)}"></div>
     ${nbCf(E)?`<button class="puce on" data-cfclear title="Effacer les filtres de colonnes">${nbCf(E)} filtre(s) de colonne ✕</button>`:''}
@@ -5406,6 +5406,44 @@ async function repondreArc(row){
     const ouvert=window.open(w.webLink,'_blank');finBouton();
     toast(`Brouillon de réponse prêt dans Outlook (Brouillons) pour ${dest}, avec ${it.name}. Rien n’est envoyé : relisez puis envoyez depuis Outlook.${ouvert?'':' Autorisez les fenêtres surgissantes pour l’ouvrir.'}`);
   }catch(e){console.error(e);toast('Envoi de l’ARC : '+e.message,true);finBouton()}
+}
+/* PDF des factures fournisseurs échues non réglées (03/12/2026) : échéance < aujourd'hui et Statut paiement ≠ Payée,
+   regroupées par fournisseur (le plus ancien retard d'abord), sous-totaux par fournisseur et total par devise. */
+async function ffactPdfEchues(btn){
+  const lib=btn?btn.innerHTML:'';if(btn){btn.disabled=true;btn.textContent='PDF en cours…'}
+  try{
+    const m=MODS.ffact;await charger(m.t);
+    if(!JSPDF){await chargerScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');await chargerScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js');JSPDF=window.jspdf.jsPDF}
+    const p=s=>String(s??'').replace(/[–—]/g,'-').replace(/[‘’]/g,"'").replace(/[“”«»]/g,'"').replace(/…/g,'...').replace(/ | /g,' ').replace(/[^\x00-\xff€]/g,'');
+    const a=auj(),jours=e=>Math.round((new Date(a+'T00:00')-new Date(e+'T00:00'))/864e5);
+    const L=(S.rows[m.t]||[]).filter(r=>r['Échéance']&&r['Échéance']<a&&ffactAPayer(r));
+    if(!L.length){toast('Aucune facture fournisseur échue non réglée.');return}
+    const fo=r=>txt(r.Fournisseur)||txt(r['Fournisseur lu'])||'(fournisseur ?)',dev=r=>txt(r.Devise)||'EUR';
+    const mt=(x,d)=>x===''||x==null?'?':(Math.round((+x||0)*100)/100).toLocaleString('fr-FR',{minimumFractionDigits:2,maximumFractionDigits:2}).replace(/[\u00a0\u202f]/g,' ')+' '+({EUR:'€',USD:'$'}[d]||d);
+    const G=new Map();for(const r of L){const f=fo(r);if(!G.has(f))G.set(f,[]);G.get(f).push(r)}
+    const grp=[...G.entries()].map(([f,R])=>[f,R.sort((x,y)=>x['Échéance'].localeCompare(y['Échéance'])||x.id-y.id)]).sort((x,y)=>x[1][0]['Échéance'].localeCompare(y[1][0]['Échéance'])||x[0].localeCompare(y[0]));
+    const somme=(R,c)=>{const t={};for(const r of R){if(r[c]===''||r[c]==null)continue;t[dev(r)]=(t[dev(r)]||0)+(+r[c]||0)}return Object.entries(t).map(([d,v])=>mt(v,d)).join(' + ')||'-'};
+    const body=[];
+    for(const [f,R] of grp){
+      R.forEach(r=>body.push([f,txt(r['N° facture']),dfr(r['Date facture']),dfr(r['Échéance']),String(jours(r['Échéance'])),txt(r['N° affaire']),mt(r['Montant HT'],dev(r)),mt(r['Montant TTC'],dev(r)),txt(r['Statut paiement'])].map(p)));
+      if(R.length>1)body.push([{content:p(`Sous-total ${f} (${R.length} factures)`),colSpan:6,styles:{fontStyle:'bold',halign:'right'}},{content:p(somme(R,'Montant HT')),styles:{fontStyle:'bold'}},{content:p(somme(R,'Montant TTC')),styles:{fontStyle:'bold'}},'']);
+    }
+    const doc=new JSPDF({orientation:'landscape',unit:'mm',format:'a4'});
+    doc.setFont('helvetica','bold');doc.setFontSize(15);doc.text(p(`KTE - Factures fournisseurs échues non réglées au ${dfr(a)}`),14,15);
+    doc.setFont('helvetica','normal');doc.setFontSize(10);
+    doc.text(p(`${L.length} facture(s), ${grp.length} fournisseur(s) - Total TTC : ${somme(L,'Montant TTC')} (HT : ${somme(L,'Montant HT')})`),14,21);
+    const vides=L.filter(r=>r['Montant TTC']===''||r['Montant TTC']==null).length;
+    if(vides)doc.text(p(`${vides} facture(s) sans montant TTC (?) : non comptée(s) dans les totaux.`),14,26);
+    doc.autoTable({startY:vides?30:25,head:[['Fournisseur','N° facture','Date facture','Échéance','Retard (j)','N° affaire','Montant HT','Montant TTC','Statut'].map(p)],body,
+      foot:[[{content:p('Total général'),colSpan:6,styles:{halign:'right'}},p(somme(L,'Montant HT')),p(somme(L,'Montant TTC')),'']],
+      styles:{fontSize:8.5,cellPadding:1.6,valign:'top'},headStyles:{fillColor:[31,58,95]},footStyles:{fillColor:[230,236,245],textColor:20,fontStyle:'bold'},showFoot:'lastPage',
+      columnStyles:{0:{cellWidth:58},1:{cellWidth:38},2:{cellWidth:22},3:{cellWidth:22},4:{cellWidth:18,halign:'right'},5:{cellWidth:'auto'},6:{cellWidth:28,halign:'right'},7:{cellWidth:28,halign:'right'},8:{cellWidth:18}},
+      didParseCell:d=>{if(d.section==='body'&&d.column.index===4&&+d.cell.raw>=30)d.cell.styles.textColor=[185,28,28]},margin:{left:14,right:14}});
+    const nbP=doc.getNumberOfPages();for(let i=1;i<=nbP;i++){doc.setPage(i);doc.setFontSize(8);doc.setTextColor(120);doc.text(p(`Factures fournisseurs échues - édité le ${new Date().toLocaleDateString('fr-FR')} - page ${i}/${nbP}`),283,203,{align:'right'})}
+    pjTelecharger(doc.output('blob'),`Factures_fournisseurs_echues_${a}.pdf`);
+    toast(`PDF édité : ${L.length} facture(s) échue(s) non réglée(s).`);
+  }catch(e){console.error(e);toast('PDF des factures échues : '+e.message,true)}
+  finally{if(btn){btn.disabled=false;btn.innerHTML=lib}}
 }
 async function pdfTaches(cde,TT){
   if(!JSPDF){await chargerScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');await chargerScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js');JSPDF=window.jspdf.jsPDF}
