@@ -3871,6 +3871,28 @@ function pzReperes(notes){
         const a=+r[1],b=r[2]?+r[2]:a;if(b>=a&&b-a<60)for(let k=a;k<=b;k++)cible.add(k)}}
     for(const m of ph.matchAll(/\bRep\s*0*(\d{1,3})(?!\d)/g))cible.add(+m[1])}
   for(const x of neg)pos.delete(x);return{pos,neg}}
+/* Une seule ligne : nom court de la pièce au lieu de « pcs » (« 300 brides », « 1 plaque de base ») — 03/12/2026.
+   Désignation coupée avant « , réf. », « – », « ( », « rep. », « en <matière> » ; codes article en tête retirés ;
+   mots mis au pluriel jusqu'à la première préposition. Rien d'exploitable → null (on garde « pcs »). */
+function pzNom(des,q){
+  const segs=String(des||'').split('\n')[0].replace(/[«»"]/g,'').split(/\s[–—-]\s/);
+  for(const g of segs.slice(0,3)){const n=pzNom1(g,q);if(n)return n}return null}
+function pzNom1(d,q){
+  d=d.split(/\s*(?:,|;|\(|\s[–—-]\s|\s:\s|\bréf\b\.?|\bref\b\.?|\brep(?:ère)?\b\.?\s*\d|\brep\s*\d|\bpos\.?\s*\d|\ben\s+(?:\d|inox|alu|acier|pom|laiton|bronze|1\.\d)|\s(?:acier|inox|alu(?:minium)?|laiton|bronze|pom|fonte|titane)\b|\bselon\b|\bsuivant\b|\bplan\b)/i)[0].trim();
+  let w=d.split(/\s+/).filter(Boolean);
+  while(w.length&&(/\d/.test(w[0])||/^[A-Z0-9._\/-]{4,}$/.test(w[0])))w.shift();
+  if(!w.length||w[0].length<3||/\d/.test(w[0])||w.join(' ')===w.join(' ').toUpperCase())return null;
+  const PREP=/^(de|du|des|d'.*|d’.*|à|au|aux|en|pour|avec|sans|sur|sous|par|et|ou|la|le|les|l'.*|l’.*)$/i;
+  w=[w[0],...w.slice(1).filter(x=>!/\d/.test(x))];
+  let fin=w.findIndex(x=>PREP.test(x));const tete=fin<0?w:w.slice(0,fin),reste=fin<0?[]:w.slice(fin);
+  const pl=m=>/[sxz]$/i.test(m)||/\d/.test(m)?m:/(eau|au|eu)$/i.test(m)&&!/^(pneu|bleu)$/i.test(m)?m+'x':/al$/i.test(m)&&!/^(bal|chacal|festival|récital|régal)$/i.test(m)?m.slice(0,-2)+'aux':m+'s';
+  const ADJ=/(able|ible|ique|al|ale|el|elle|ile|if|ive|eux|euse|ant|ante|é|ée|aire|ieur|ieure|fixe|mobile|droit|droite|gauche|plat|plate|rond|ronde|long|longue|court|courte|haut|haute|bas|basse|grand|grande|petit|petite)$/i;
+  let mots=[...(q>1?tete.map((m,i)=>i===0||ADJ.test(m)?pl(m):m):tete),...reste];
+  if(mots.length>3)mots=mots.slice(0,3);
+  while(mots.length>1&&PREP.test(mots[mots.length-1]))mots.pop();
+  let n=mots.join(' ');while(n.length>28&&mots.length>1){mots.pop();while(mots.length>1&&PREP.test(mots[mots.length-1]))mots.pop();n=mots.join(' ')}
+  if(!/^[A-ZÀ-Ý][A-ZÀ-Ý]/.test(n))n=n.charAt(0).toLowerCase()+n.slice(1);
+  return n||null}
 function piecesDetail(r,cde,SY,DV,LD){
   const ord=(a,b)=>(+a.Ordre||0)-(+b.Ordre||0)||a.id-b.id,nRep=v=>{const t=String(v??'').trim().replace(/^rep\.?\s*/i,'').replace(/^0+(?=\d)/,'');return/^\d+$/.test(t)?+t:t};
   const ty=String(txt(r['Type de tâche'])||'').trim(),lib=String(txt(r['Libellé'])).replace(/^\S+\s*[–-]\s*/,'').trim(),tyN=norm(ty||lib),notes=txt(r.Notes);
@@ -3878,7 +3900,8 @@ function piecesDetail(r,cde,SY,DV,LD){
   const L=x=>({rep:nRep(x.Rep),des:String(txt(x['Désignation'])||txt(x.Description)||txt(x['Libellé'])||'').split('\n')[0].trim(),q:+x['Qté attribuée']||+x['Quantité']||0});
   const fin=(lignes,src,marque)=>{lignes=lignes.filter(x=>x.q>0);if(!lignes.length)return{txt:'',info:''};
     const tot=lignes.reduce((a,b)=>a+b.q,0),u=tot>1?'pcs':'pc',nr=lignes.length;
-    const t=(nr>8?`${nr} réf. · ${nb(tot)} ${u}`:`${lignes.map(x=>nb(x.q)).join('+')} ${u}`)+(marque?' (cde)':'');
+    const nomU=nr===1?pzNom(lignes[0].des,tot):'';
+    const t=(nr>8?`${nr} réf. · ${nb(tot)} ${u}`:nomU?`${nb(tot)} ${nomU}`:`${lignes.map(x=>nb(x.q)).join('+')} ${u}`)+(marque?' (cde)':'');
     const det=lignes.map(x=>`• ${x.rep!==''?'Rep '+x.rep+' · ':''}${(x.des||'—').slice(0,60)} : ${nb(x.q)} ${x.q>1?'pcs':'pc'}`);
     return{txt:t,info:`${nb(tot)} ${u} – ${nr} réf. (${src})\n${det.join('\n')}`,src}};
   // 1. synthèse liée à la tâche
