@@ -639,7 +639,7 @@ function majRow(t,row){ajusterControle(t,[row]);const L=S.rows[t];if(!L)return;c
 function rendu(f,v,court){
   if(v==null||v===''||(Array.isArray(v)&&!v.length))return'<span class="mut">—</span>';
   const ty=f?.type,n=f?.name||'';
-  if(ty==='fiches')return v.map(x=>`<a class="chip" href="${esc(x.url)}" target="_blank" onclick="event.stopPropagation()" title="Ouvrir ${esc(x.fichier)}">${ico('pdf')}${esc(x.value)}</a>`).join('');
+  if(ty==='fiches')return v.map(x=>`<a class="chip" href="${esc(x.url)}" ${/^https?:/.test(x.url)?'target="_blank"':''} onclick="event.stopPropagation()" title="${x.cf?'Commande fournisseur ':''}Ouvrir ${esc(x.fichier)}">${ico('pdf')}${esc(x.value)}</a>`).join('');
   if(ty==='single_select')return badge(v);
   if(ty==='multiple_select')return v.map(badge).join(' ');
   if(ty==='boolean')return v?'<span style="color:var(--ok)">✔</span>':'<span class="mut">—</span>';
@@ -3810,7 +3810,7 @@ taches(rows,sc){
     r['Tâche']=txt(r['Type de tâche'])||String(txt(r['Libellé'])).replace(/^\S+\s*[–-]\s*/,'');
     r['Délai']=r['Échéance']||null;
     r['Pièces']=piecesTache(r,cde,SY,DV,LD);
-    r['Fiche']=fichesNotes(r.Notes)}
+    r['Fiche']=fichesTache(r)}
 },
 nc(rows,sc){
   const C=new Map((S.rows[MODS.commandes.t]||[]).map(c=>[c.id,c]));
@@ -3829,6 +3829,27 @@ function fichesNotes(notes){
     else if(/^RC_/i.test(b))lab='RC';else if(/^PC_/i.test(b))lab='Plan contrôle';else lab=b.length>24?b.slice(0,22)+'…':b;
     out.push({value:lab,url,fichier:f})}
   return out}
+/* Commandes fournisseurs d'une tâche de sous-traitance (03/12/2026) : avant, la colonne Fiche ne montrait une CF que
+   si son lien SharePoint avait été recopié dans les Notes (4 tâches Chine sur 18). Désormais : CF non annulées de la
+   même affaire dont le fournisseur correspond au type de tâche (Rogle, Tengkoo, Kingvow, Coste Industries, Preciz…
+   = nom du fournisseur) ou, pour « SST Chine », dont le fournisseur est en Chine (Pays, à défaut nom connu).
+   Lien = champ « PDF » de la CF, sinon la fiche CF dans Akteev. */
+const CF_CHINE_NOMS=/rogle|tengkoo|kingvow|ruichi|high ?wave/i;
+function cfTache(r){
+  const CF=S.rows[MODS.cf?.t];if(!CF)return[];
+  const cids=ids(r.Commande);if(!cids.length)return[];
+  const ty=norm(String(txt(r['Type de tâche'])||'').trim());if(!ty)return[];
+  const FO=new Map((S.rows[MODS.fournisseurs.t]||[]).map(f=>[f.id,f]));
+  const chine=/chine/.test(ty),parNom=!/^sst\b|^sous.?trait|^achat|^traitement|^exp[eé]dition|^contr[oô]le|^fraisage|^tournage/.test(ty);
+  const ok=c=>{if(/annul/i.test(txt(c.Statut)))return false;if(!ids(c.Affaire).some(i=>cids.includes(i)))return false;
+    const fid=ids(c.Fournisseur)[0],nom=norm(txt(c.Fournisseur));
+    if(chine)return FO.has(fid)?estChine(FO.get(fid)):CF_CHINE_NOMS.test(nom);
+    return parNom&&nom.includes(ty)};
+  return CF.filter(ok).sort((a,b)=>String(txt(a['N° CF'])).localeCompare(String(txt(b['N° CF'])),'fr',{numeric:true}))
+    .map(c=>{const n=txt(c['N° CF'])||'CF';return{value:n,url:c.PDF||`#/cf/${c.id}`,fichier:c.PDF?n+'.pdf':'fiche '+n,cf:c.id}})}
+/* Fiches d'une tâche = liens des Notes (fiches atelier, RC, PC…) + commandes fournisseurs (sans doublon). */
+function fichesTache(r){const cf=cfTache(r),n=new Set(cf.map(x=>x.value));
+  return[...fichesNotes(r.Notes).filter(x=>!n.has(x.fichier.replace(/\.[^.]+$/,''))),...cf]}
 /* « 3+5+6 pcs » : une quantité par ligne. Source : lignes de synthèse liées à la tâche ;
    pour une expédition, lignes du devis de la commande ; sinon la quantité en tête des notes. */
 function piecesTache(r,cde,SY,DV,LD){
@@ -3862,7 +3883,7 @@ async function vueListe(k){
   if(p.f==='retard'){E.st=[];E.retard=true;E.tout=false}else if(p.f==='encours'){E.st=[];E.encours=true}
   if(!S.rows[m.t])chargement();
   await charger(m.t);
-  if(m.virt&&k!=='depot')await Promise.all([MODS.commandes.t,MODS.synthese.t,MODS.devis.t,1261171].map(t=>charger(t).catch(()=>{})));
+  if(m.virt&&k!=='depot')await Promise.all([MODS.commandes.t,MODS.synthese.t,MODS.devis.t,1261171,...(k==='taches'&&peutVoir('cf')?[MODS.cf.t,MODS.fournisseurs.t]:[])].map(t=>charger(t).catch(()=>{})));
   if(m.ref)charger(MODS.referents.t).catch(()=>{});
   if(k==='commandes')await charger(T_STATS).catch(()=>{});
   if(k==='devis')devisAnnulerEchus().then(n=>{if(n&&location.hash.replace(/\?.*/,'')==='#/devis')dessinerListe('devis')}).catch(e=>console.warn(e));
@@ -4113,6 +4134,7 @@ async function vueFiche(k,id){
   const m=MODS[k];
   if(!S.rows[m.t])chargement();
   await charger(m.t);
+  if(k==='taches'&&peutVoir('cf'))await Promise.all([MODS.cf.t,MODS.fournisseurs.t].map(t=>charger(t).catch(()=>{})));
   const sc=sch(m.t),nouveau=id==='nouveau';
   let row=nouveau?{}:S.rows[m.t].find(r=>r.id==id);
   if(!row&&!nouveau){row=await api(`/rows/table/${m.t}/${id}/?user_field_names=true`);majRow(m.t,row)}
@@ -4149,7 +4171,7 @@ function dessinerFiche(){
     ${stF&&!nouveau&&!ecr?badge(val(m.statut)):''}${stF&&!nouveau&&ecr?`<span class="selStatut" title="Changer le statut">${badge(val(m.statut))||'<span class="badge">—</span>'} <span class="mut" style="font-size:11px">▾</span><select id="selSt">${(stF.select_options||[]).map(o=>`<option value="${o.id}" ${val(m.statut)?.id===o.id?'selected':''}>${esc(o.value)}</option>`).join('')}</select></span>`:''}
     <span class="sous">${!nouveau&&row['Client']?.length&&k!=='clients'?esc(txt(row.Client)):''}</span>
     <div class="act">${k==='depot'&&!nouveau?boutonsDepot(row,true):''}${k==='bl'&&!nouveau?boutonPdfBL(row,true):''}${lienEditeur&&k!=='devis'?`<a class="btn ${k==='bl'?'':'p'}" href="${lienEditeur}" target="_blank">${ico('ext')}Ouvrir dans l’éditeur</a>`:''}
-    ${k==='taches'&&!nouveau?fichesNotes(row.Notes).map(x=>`<a class="btn p" href="${esc(x.url)}" target="_blank" title="${esc(x.fichier)}">${ico('pdf')}${x.value==='RC'||x.value==='Plan contrôle'?esc(x.value):'Fiche '+esc(x.value)}</a>${/^FA_.+\.pdf$/i.test(x.fichier)&&peutEcrire('taches')&&ids(row.Commande).length?`<button class="btn vert" data-fat="${esc(x.fichier)}" title="Rouvrir et modifier ${esc(x.fichier)}">${ico('crayon')}Modifier</button>`:''}`).join(''):''}
+    ${k==='taches'&&!nouveau?fichesTache(row).map(x=>`<a class="btn p" href="${esc(x.url)}" ${/^https?:/.test(x.url)?'target="_blank"':''} title="${esc(x.fichier)}">${ico('pdf')}${x.cf||/^CF-/i.test(x.value)||x.value==='RC'||x.value==='Plan contrôle'?esc(x.value):'Fiche '+esc(x.value)}</a>${/^FA_.+\.pdf$/i.test(x.fichier)&&peutEcrire('taches')&&ids(row.Commande).length?`<button class="btn vert" data-fat="${esc(x.fichier)}" title="Rouvrir et modifier ${esc(x.fichier)}">${ico('crayon')}Modifier</button>`:''}`).join(''):''}
     ${/* Devis : ordre de travail = comparatif SST → éditeur → réponse au client, dégradé de bleu clair → bleu Akteev */''}
     ${k==='commandes'&&!nouveau&&peutEcrire('plan')?`<button class="btn" id="bPlan" title="Heures prévues par machine et machine de repli">${ico('cal')}Planifier l’usinage</button>`:''}
     ${k==='commandes'&&!nouveau&&chmRentab()?`<button class="btn" id="bRev" title="Achats affectés + heures prévues au planning × taux horaires">${ico('euro')}Coût de revient</button>`:''}
