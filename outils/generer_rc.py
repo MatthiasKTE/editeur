@@ -181,6 +181,28 @@ def ancrer(ws, img, col, row, dx=0, dy=0):
     ws.add_image(img)
 
 
+# Logo KTE (RC Vierge.xlsx, image 358 × 257 px) : le modèle l'ancre entre les cellules A1 et D4 ; quand la
+# ligne 1 passait à 100 pt pour la vignette, il s'étirait en hauteur (plus haut que large). Il est désormais
+# ancré sur une cellule, à la hauteur de l'en-tête (lignes 1 à 3), proportions d'origine gardées (02/12/2026).
+def logo_proportionne(img, anc, ws):
+    """Ancre le logo en haut à gauche, hauteur = en-tête (lignes 1-3), sans déformation."""
+    w, h = img.width, img.height
+    m = copy.deepcopy(anc._from)
+    pt = sum((ws.row_dimensions[r].height or 15) for r in (1, 2, 3))
+    haut = max(int(pt * 12700) - 2 * m.rowOff, 600000)
+    img.anchor = OneCellAnchor(_from=m, ext=XDRPositiveSize2D(round(haut * w / h), haut))
+    return img
+
+
+def corriger_logos(wb):
+    """Logo (image ancrée en A1) remis aux bonnes proportions dans chaque feuille."""
+    for ws in wb.worksheets:
+        for i in ws._images:
+            a = i.anchor
+            if hasattr(a, '_from') and a._from.col == 0 and a._from.row == 0:
+                logo_proportionne(i, a, ws)
+
+
 def main():
     if len(sys.argv) > 2 and sys.argv[1] == '--nettoyer':
         ap = argparse.ArgumentParser()
@@ -188,7 +210,7 @@ def main():
         a = ap.parse_args()
         charger_fournisseurs(a.fournisseurs)
         for f in a.nettoyer:
-            wb = openpyxl.load_workbook(f); nettoyer_textes(wb); wb.save(f)
+            wb = openpyxl.load_workbook(f); nettoyer_textes(wb); corriger_logos(wb); wb.save(f)
             nettoyer_xlsx(f); print('nettoyé :', f)
         return
     ap = argparse.ArgumentParser()
@@ -219,7 +241,7 @@ def main():
         ws.page_margins = copy.copy(mod.page_margins)
         ws.print_options.horizontalCentered = mod.print_options.horizontalCentered
         for data, anc, w, h in logos:
-            x = XLImage(io.BytesIO(data)); x.width, x.height = w, h; x.anchor = copy.deepcopy(anc); ws.add_image(x)
+            x = XLImage(io.BytesIO(data)); x.anchor = copy.deepcopy(anc); ws.add_image(x)
         rep = str(l.get('rep', '')).strip()
         ref = '' if vide(propre(l.get('ref'))) else f" – {propre(l['ref'])}"
         ws['A4'] = f"OF : {d.get('affaire', '')}" + ('' if vide(d.get('commande_client')) else f"   –   Cde client : {d['commande_client']}")
@@ -247,6 +269,7 @@ def main():
             ws['Q2'] = 'VIGNETTE MANQUANTE'
             ws['Q2'].font = openpyxl.styles.Font(b=True, color='C00000', sz=9)
     wb.remove(mod)
+    corriger_logos(wb)  # après le réglage de la hauteur de la ligne 1
     wb.active = 0
     nettoyer_textes(wb)
     wb.save(a.sortie)
