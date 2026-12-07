@@ -160,7 +160,7 @@ def _doc(o, titre, appro):
     return d
 
 
-def _construire(out, titre, story, aff, appro=False, K=None, versos=None):
+def _construire(out, titre, story, aff, appro=False, K=None, versos=None, places=None):
     """Deux passes : nombre de pages, puis « Page x/N » et flèche « Suite au verso » sur toutes les pages sauf la dernière.
     versos = PDF des plans de contrôle bullés ajoutés au verso (option validée à l'enregistrement de la commande,
     27/11/2026) : pages ramenées au format A4 (paysage si le plan est en paysage), comptées dans « Page x/N »."""
@@ -177,6 +177,18 @@ def _construire(out, titre, story, aff, appro=False, K=None, versos=None):
     doc = _doc(out, titre, appro); e = _pied(aff, n + nv, appro, K, nfiche=n)
     for pt in doc.pageTemplates: pt.onPage = e
     doc.build(story())
+    if places:   # rempli pendant doc.build (Repere)
+        # plans bullés intercalés (07/12/2026) : chaque plan remplace la page réservée au dos de sa Procédure Bride
+        import pymupdf
+        fa = pymupdf.open(out); W, H = A4
+        for (v, i), pno in sorted(places.items(), key=lambda x: x[1]):
+            with pymupdf.open(v) as src:
+                pg = src[i]; pay = pg.rect.width > pg.rect.height
+                w, h = (H, W) if pay else (W, H)
+                fa.delete_page(pno - 1); np_ = fa.new_page(pno=pno - 1, width=w, height=h)
+                np_.show_pdf_page(pymupdf.Rect(14, 14, w - 14, h - 9*mm), src, i)
+                np_.insert_text((w/2 - 15, h - 5*mm), f'Page {pno}/{n + nv}', fontsize=9, color=(0.42, 0.42, 0.42))
+        tmp_out = out + '.tmp'; fa.save(tmp_out); fa.close(); os.replace(tmp_out, out)
     if versos:
         import pymupdf
         fa = pymupdf.open(out); W, H = A4
@@ -251,9 +263,10 @@ class CadreObs(Flowable):
     """Cadre Observations vide : 24 mm de haut, réduit (14 mm mini) s'il reste moins de place en bas de page,
     pour ne pas faire passer la fiche sur deux pages à cause du seul cadre."""
     TITRE = "Observations"
-    def __init__(self, hmax=24*mm, hmin=14*mm): super().__init__(); self.hmax, self.hmin = hmax, hmin; self.hAlign = "CENTER"
+    def __init__(self, hmax=24*mm, hmin=14*mm, reserve=0):
+        super().__init__(); self.hmax, self.hmin, self.reserve = hmax, hmin, reserve; self.hAlign = "CENTER"
     def wrap(self, aW, aH):
-        self.width = 182*mm; dispo = aH - 1
+        self.width = 182*mm; dispo = aH - 1 - self.reserve   # reserve : place gardée sous le cadre (mention verso)
         self.height = self.hmax if dispo >= self.hmax else (dispo if dispo >= self.hmin else self.hmax)
         return self.width, self.height
     def draw(self):
@@ -348,6 +361,18 @@ class Trait(Flowable):
         c = self.canv; c.setStrokeColor(colors.HexColor('#7A7A7A')); c.setLineWidth(.6); c.line(0, 1, self.width, 1)
 
 
+class Repere(Flowable):
+    """Page réservée à un plan bullé (verso de la Procédure Bride de la même référence) : retient son n° de page."""
+    def __init__(self, cle, reg): super().__init__(); self.cle, self.reg, self.width, self.height = cle, reg, 0, 0
+    def draw(self): self.reg[self.cle] = self.canv.getPageNumber()
+
+
+def _pages_pdf(v):
+    import pymupdf
+    with pymupdf.open(v) as d:
+        return d.page_count
+
+
 def nb_controle(n):
     """Contrôle dimensionnel des brides : 10 % des pièces, au minimum 5 (toutes jusqu'à 5 pièces)."""
     n = int(n or 0)
@@ -367,11 +392,12 @@ def _design_courte(d):
     return re.sub(r'\s*[–—-]\s*plan\s+\S+\s*$', '', d or '').strip()
 
 
-def procedure_bride(a, f, l, logo):
-    """Page « Procédure Bride » d'une référence (07/12/2026, modèle validé sur D265191)."""
+def procedure_bride(a, f, l, logo, K=None, verso=False):
+    """Page « Procédure Bride » d'une référence (07/12/2026, modèle validé sur D265191).
+    En-têtes de colonnes sur fond de la couleur du métier (vert Tournage), retours à la ligne dans les consignes (07/12/2026)."""
     pb = f.get('procedure_bride'); pb = pb if isinstance(pb, dict) else {}
     n = int(l['qte']); nc = nb_controle(n); bruts = l.get('bruts') or pb.get('bruts') or ''
-    G = colors.HexColor('#8C8C8C')
+    G = K or colors.HexColor(COUL['Tournage'])
     S = st(fontSize=9.5, leading=11.8); SB = st(fontName=FB, fontSize=11.5, leading=14)
     GR = st(fontSize=9, leading=11, textColor=GRIS); TH = st(fontName=FB, fontSize=14, leading=17)
     def cons(titre, texte):
@@ -395,11 +421,11 @@ def procedure_bride(a, f, l, logo):
                          leading=12 if len(x) < 12 else 10.5))
          for x in ['N°', 'Consigne', 'Théorique', 'Constaté', 'Initiales<br/>opérateur']],
         ['1', cons('Réception des bruts', 'Compter les bruts reçus avant usinage. La quantité annoncée par le client est '
-                   'notée par <b>Arnaud ou le référent</b>. Écart → prévenir le référent avant de lancer la série.'),
+                   'notée par <b>Arnaud ou le référent</b>.<br/>Écart → prévenir le référent avant de lancer la série.'),
          [Paragraph('Qté annoncée par le client :', GR), Spacer(1, 2*mm), Trait(24*mm), Spacer(1, 2*mm),
           Paragraph(rl(bruts), GR)], const('Bruts comptés :'), ''],
         ['2', cons('Contrôle dimensionnel – 10 %', 'Contrôler 10 % des pièces, <b>au minimum 5</b> (toutes jusqu\'à 5 '
-                   'pièces), <b>dont la première et la dernière</b>. Contrôle à <b>100 % des cotes</b> du plan. <b>Étiqueter '
+                   'pièces), <b>dont la première et la dernière</b>. Contrôle à <b>100 % des cotes</b> du plan.<br/><b>Étiqueter '
                    'chaque pièce contrôlée avec son n°</b> (ordre d\'usinage) et reporter ce n° dans le RC Excel '
                    f'<b>{rc}</b>.'),
          th2, const('Pièces contrôlées :', 'Non conformes :'), ''],
@@ -409,15 +435,14 @@ def procedure_bride(a, f, l, logo):
          [Paragraph(f'{n} pièces' if n > 1 else '1 pièce', TH), Paragraph('sans défaut', S)],
          const('Pièces conformes :', 'Pièces écartées :'), ''],
         ['4', cons('Comptage, huilage et emballage', 'Compter les pièces bonnes, les huiler, les <b>emballer proprement '
-                   'et bien caler les brides</b>. <b>Bien séparer les références</b> en cas de livraison multiple.<br/>'
+                   'et bien caler les brides</b>.<br/><b>Bien séparer les références</b> en cas de livraison multiple.<br/>'
                    'Indiquer les pièces HS (ratées à l\'usinage) et les bruts rendus non usinés.'),
          [Paragraph(f'{n} pièces' if n > 1 else '1 pièce', TH), Paragraph('bonnes à livrer', S), Spacer(1, 1.5*mm),
           coche('Huilées'), coche('Bien emballées'), Spacer(1, 1.5*mm),
           Paragraph('Bruts reçus = bonnes + HS + bruts rendus', GR)],
          const('Pièces bonnes :', 'Pièces HS :', 'Bruts rendus :'), ''],
         ['5', cons('Retour au référent', 'Rendre ce document complété au référent pour l\'édition du BL.'), '',
-         [Spacer(1, 1*mm), Table([[Case(False), Paragraph('Rendu le : ________', S)]], colWidths=[5*mm, 33*mm],
-                                 style=[('LEFTPADDING', (0, 0), (-1, -1), 0), ('VALIGN', (0, 0), (-1, -1), 'MIDDLE')])], ''],
+         [Spacer(1, 1*mm), Paragraph('Rendu le : ________', S)], ''],
     ]
     rows = [[Paragraph(r[0], st(fontName=FB, fontSize=16, leading=19, alignment=1)) if i else r[0]] + r[1:]
             for i, r in enumerate(rows)]
@@ -439,8 +464,10 @@ def procedure_bride(a, f, l, logo):
     box = Table([[img, info]], colWidths=[50*mm, 132*mm])
     box.setStyle(TableStyle([('BOX', (0, 0), (-1, -1), .6, TRAIT), ('LINEAFTER', (0, 0), (0, 0), .5, TRAIT),
                              ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'), ('ALIGN', (0, 0), (0, 0), 'CENTER')]))
-    return [_haut(a, logo, 'Procédure Bride', GRIS), Spacer(1, 5*mm), box, Spacer(1, 5*mm), t, Spacer(1, 5*mm),
-            CadreObs(hmax=20*mm, hmin=12*mm)]
+    e = 3*mm if verso else 5*mm   # mention « Plan de contrôle au verso » : espacements resserrés pour tenir sur la page
+    return [_haut(a, logo, 'Procédure Bride', GRIS), Spacer(1, e), box, Spacer(1, e), t, Spacer(1, e),
+            CadreObs(hmax=20*mm, hmin=10*mm, reserve=7*mm if verso else 0)] + ([Spacer(1, 1.5*mm), Paragraph('Plan de contrôle au verso →',
+            st(fontName=FB, fontSize=12, leading=14, alignment=2))] if verso else [])
 
 
 def fabrication(a, f, logo, out):
@@ -470,6 +497,26 @@ def fabrication(a, f, logo, out):
     base = a.get('_json_dir', '.')
     versos = [x if os.path.isabs(x) else os.path.join(base, x) for x in (f.get('plans_verso') or [])]
     versos = [x for x in versos if os.path.exists(x)]
+    # Procédure Bride + plans bullés (07/12/2026) : le plan d'une référence est imprimé au dos de SA Procédure Bride
+    plan_de, reg = {}, {}
+    if f.get('procedure_bride') and m != 'Achats':
+        for k, l in enumerate(f['lignes']):
+            if l.get('procedure') is False:
+                continue
+            r = _ref_plan(l)
+            pl = [x for x in versos if r and re.search(rf'(^|[_\W]){re.escape(r)}([_\W]|$)', os.path.splitext(os.path.basename(x))[0])]
+            if pl:
+                plan_de[k] = pl
+        pris = {x for pl in plan_de.values() for x in pl}
+        versos = [x for x in versos if x not in pris]
+    nf = [0]
+    if plan_de:   # nombre de pages de la fiche seule, pour que chaque Procédure Bride tombe au recto
+        import io, copy as _c0
+        d0 = _doc(io.BytesIO(), 't', appro)
+        d0.build([_haut(a, logo, m, K), Spacer(1, 6*mm), _c0.deepcopy(info), Spacer(1, 4*mm), _autres(f.get('autres_pieces')),
+                  Spacer(1, 3*mm), _gravure(f.get('gravure'), K), Spacer(1, 5*mm), _c0.deepcopy(t), Spacer(1, 4*mm),
+                  _c0.deepcopy(obs)] + ([Spacer(1, 2*mm), Paragraph('x', st(fontName=FB, fontSize=12, leading=14))] if versos else []))
+        nf[0] = d0.page
     mention = [Spacer(1, 2*mm), Paragraph('Plan de contrôle au verso →' if versos else '',
                                           st(fontName=FB, fontSize=12, leading=14, alignment=2))] if versos else []
     def story():
@@ -481,12 +528,21 @@ def fabrication(a, f, logo, out):
         if not f.get('procedure_bride') or m == 'Achats':
             return []
         out_ = []
-        for l in f['lignes']:
+        if plan_de and nf[0] % 2:
+            out_ += [PageBreak(), Spacer(1, 1)]          # page blanche : la 1re Procédure Bride commence au recto
+        for k, l in enumerate(f['lignes']):
             if l.get('procedure') is False:
                 continue
-            out_ += [PageBreak()] + procedure_bride(a, f, l, logo)
+            pl = plan_de.get(k, [])
+            out_ += [PageBreak()] + procedure_bride(a, f, l, logo, K, verso=bool(pl))
+            npg = 0
+            for v in pl:
+                for i in range(_pages_pdf(v)):
+                    out_ += [PageBreak(), Repere((v, i), reg)]; npg += 1
+            if plan_de and npg % 2 == 0:
+                out_ += [PageBreak(), Spacer(1, 1)]      # recto-verso : la Procédure suivante reste au recto
         return out_
-    _construire(out, f"Fiche atelier {m} {a['affaire']}", story, a['affaire'], appro, K, versos)
+    _construire(out, f"Fiche atelier {m} {a['affaire']}", story, a['affaire'], appro, K, versos, places=reg)
 
 
 def achats(a, f, logo, out):
