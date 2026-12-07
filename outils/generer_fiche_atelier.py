@@ -18,6 +18,7 @@ Le JSON décrit l'affaire et une ou plusieurs fiches :
      "plans_verso": ["../Contrôle/PC_D26xxxx_<réf>.pdf"],   # option (à proposer, validée par qui enregistre la commande)
      "gravure": {"oui": true, "texte": "N° de rep. + D26xxxx", "procede": "Laser"},   # ou {"oui": false}
      "autres_pieces": {"aucune": false, "kte": true, "sst": true},   # absent = cases vides (à cocher à la main)
+     "procedure_bride": {"bruts": "disques Ø125 × 20 P265GH"},   # option : page « Procédure Bride » par référence
      "observations": ["…"]},
     {"metier": "Achats",                                # fiche d'achats des éléments standards
      "reception": "03/11/2026", "referent_achat": "Prénom Nom",
@@ -52,8 +53,14 @@ Mise en page du 28/10/2026 :
   à proposer à chaque fiche, ajoutée seulement si la personne qui enregistre la commande l'accepte ;
 - fiches de fabrication (sauf Contrôle) : en bas de la page 1, tableaux Appro matière (2 lignes) et Appro outillage
   (1 ligne), colonnes Fournisseur / ARC (croix à réception de l'ARC) / Date de livraison, remplis à la main par l'opérateur.
+Procédure Bride (07/12/2026, modèle D265191) : "procedure_bride" sur une fiche de fabrication (true, ou
+  {"bruts": "<format et matière des bruts>"} ; "bruts" peut aussi être donné ligne par ligne, "procedure": false exclut
+  une ligne) → une page « Procédure Bride » par référence après la fiche, comptée dans « Page x/N » : réception des
+  bruts, contrôle dimensionnel 10 % (min. 5, dont la 1re et la dernière, 100 % des cotes, RC_<affaire>.xlsx),
+  contrôle visuel 100 %, comptage / huilage / emballage (bruts reçus = bonnes + HS + bruts rendus), retour au référent
+  pour le BL, cadre Observations.
 """
-import glob, json, os, re, sys
+import glob, json, math, os, re, sys
 from typo_kte import rl, brut  # règles de lisibilité communes (insécables, ==surlignage==)
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import mm
@@ -61,7 +68,7 @@ from reportlab.lib import colors
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.lib.fonts import addMapping
-from reportlab.platypus import KeepTogether, BaseDocTemplate, PageTemplate, Frame, Table, TableStyle, Paragraph, Spacer, Image, Flowable
+from reportlab.platypus import PageBreak, KeepTogether, BaseDocTemplate, PageTemplate, Frame, Table, TableStyle, Paragraph, Spacer, Image, Flowable
 from reportlab.lib.styles import ParagraphStyle
 
 COUL = {'Fraisage': '#1F5FA8',       # bleu
@@ -334,6 +341,108 @@ def _rouge(d): return Paragraph(f'<font color="#B0002A" size="15"><b>{d}</b></fo
 def _noir(d): return Paragraph(f'<font size="15"><b>{d}</b></font>', N)
 
 
+class Trait(Flowable):
+    """Trait à remplir à la main (colonne Constaté de la Procédure Bride)."""
+    def __init__(self, w=26*mm): super().__init__(); self.width, self.height = w, 6*mm
+    def draw(self):
+        c = self.canv; c.setStrokeColor(colors.HexColor('#7A7A7A')); c.setLineWidth(.6); c.line(0, 1, self.width, 1)
+
+
+def nb_controle(n):
+    """Contrôle dimensionnel des brides : 10 % des pièces, au minimum 5 (toutes jusqu'à 5 pièces)."""
+    n = int(n or 0)
+    return n if n <= 5 else max(5, math.ceil(n / 10))
+
+
+def _ref_plan(l):
+    """N° de plan de la bride : « ART17886 » lu dans la réf. puis la désignation, sinon la réf. sans « Réf. »."""
+    m = re.search(r'\b(ART\d+)\b', f"{l.get('ref', '')} {l.get('designation', '')}")
+    if m:
+        return m.group(1)
+    return re.sub(r'^\s*Réf\.?\s*', '', l.get('ref', '') or '').strip()
+
+
+def _design_courte(d):
+    """Désignation sans « – plan ART… » (le n° de plan est déjà écrit au-dessus)."""
+    return re.sub(r'\s*[–—-]\s*plan\s+\S+\s*$', '', d or '').strip()
+
+
+def procedure_bride(a, f, l, logo):
+    """Page « Procédure Bride » d'une référence (07/12/2026, modèle validé sur D265191)."""
+    pb = f.get('procedure_bride'); pb = pb if isinstance(pb, dict) else {}
+    n = int(l['qte']); nc = nb_controle(n); bruts = l.get('bruts') or pb.get('bruts') or ''
+    G = colors.HexColor('#8C8C8C')
+    S = st(fontSize=9.5, leading=11.8); SB = st(fontName=FB, fontSize=11.5, leading=14)
+    GR = st(fontSize=9, leading=11, textColor=GRIS); TH = st(fontName=FB, fontSize=14, leading=17)
+    def cons(titre, texte):
+        return [Paragraph(titre, SB), Spacer(1, 1.2*mm), Paragraph(texte, S)]
+    def coche(txt):
+        t = Table([[Case(False), Paragraph(txt, S)]], colWidths=[5*mm, 33*mm])
+        t.setStyle(TableStyle([('VALIGN', (0, 0), (-1, -1), 'MIDDLE'), ('LEFTPADDING', (0, 0), (-1, -1), 0),
+                               ('TOPPADDING', (0, 0), (-1, -1), 1), ('BOTTOMPADDING', (0, 0), (-1, -1), 1)]))
+        return t
+    def const(*lib):
+        out = []
+        for i, x in enumerate(lib):
+            out += ([Spacer(1, 3*mm)] if i else []) + [Paragraph(x, S), Trait()]
+        return out
+    rc = f"RC_{a['affaire']}.xlsx"
+    th2 = [Paragraph(f'{nc} pièces' if nc > 1 else '1 pièce', TH),
+           Paragraph('toutes' if nc == n and n <= 5 else (f'dont n° 1 et n° {n}' if n > 1 else ''), S),
+           Spacer(1, 2*mm), coche('RC rempli')]
+    rows = [
+        [Paragraph(x, st(fontName=FB, textColor=colors.white, alignment=1, fontSize=10.5 if len(x) < 12 else 9,
+                         leading=12 if len(x) < 12 else 10.5))
+         for x in ['N°', 'Consigne', 'Théorique', 'Constaté', 'Initiales<br/>opérateur']],
+        ['1', cons('Réception des bruts', 'Compter les bruts reçus avant usinage. La quantité annoncée par le client est '
+                   'notée par <b>Arnaud ou le référent</b>. Écart → prévenir le référent avant de lancer la série.'),
+         [Paragraph('Qté annoncée par le client :', GR), Spacer(1, 2*mm), Trait(24*mm), Spacer(1, 2*mm),
+          Paragraph(rl(bruts), GR)], const('Bruts comptés :'), ''],
+        ['2', cons('Contrôle dimensionnel – 10 %', 'Contrôler 10 % des pièces, <b>au minimum 5</b> (toutes jusqu\'à 5 '
+                   'pièces), <b>dont la première et la dernière</b>. Contrôle à <b>100 % des cotes</b> du plan. <b>Étiqueter '
+                   'chaque pièce contrôlée avec son n°</b> (ordre d\'usinage) et reporter ce n° dans le RC Excel '
+                   f'<b>{rc}</b>.'),
+         th2, const('Pièces contrôlées :', 'Non conformes :'), ''],
+        ['3', cons('Contrôle visuel – 100 %', 'Contrôler toutes les pièces <b>pendant la production</b> si elle est '
+                   'manuelle, ou <b>au déchargement du loader</b>.<br/><font color="#6B6B6B">Aucune bavure, rayure ni copeau '
+                   'accepté.</font>'),
+         [Paragraph(f'{n} pièces' if n > 1 else '1 pièce', TH), Paragraph('sans défaut', S)],
+         const('Pièces conformes :', 'Pièces écartées :'), ''],
+        ['4', cons('Comptage, huilage et emballage', 'Compter les pièces bonnes, les huiler, les <b>emballer proprement '
+                   'et bien caler les brides</b>. <b>Bien séparer les références</b> en cas de livraison multiple.<br/>'
+                   'Indiquer les pièces HS (ratées à l\'usinage) et les bruts rendus non usinés.'),
+         [Paragraph(f'{n} pièces' if n > 1 else '1 pièce', TH), Paragraph('bonnes à livrer', S), Spacer(1, 1.5*mm),
+          coche('Huilées'), coche('Bien emballées'), Spacer(1, 1.5*mm),
+          Paragraph('Bruts reçus = bonnes + HS + bruts rendus', GR)],
+         const('Pièces bonnes :', 'Pièces HS :', 'Bruts rendus :'), ''],
+        ['5', cons('Retour au référent', 'Rendre ce document complété au référent pour l\'édition du BL.'), '',
+         [Spacer(1, 1*mm), Table([[Case(False), Paragraph('Rendu le : ________', S)]], colWidths=[5*mm, 33*mm],
+                                 style=[('LEFTPADDING', (0, 0), (-1, -1), 0), ('VALIGN', (0, 0), (-1, -1), 'MIDDLE')])], ''],
+    ]
+    rows = [[Paragraph(r[0], st(fontName=FB, fontSize=16, leading=19, alignment=1)) if i else r[0]] + r[1:]
+            for i, r in enumerate(rows)]
+    t = Table(rows, colWidths=[11*mm, 76*mm, 38*mm, 38*mm, 19*mm], repeatRows=1)
+    t.setStyle(TableStyle([('BACKGROUND', (0, 0), (-1, 0), G), ('GRID', (0, 0), (-1, -1), .5, TRAIT),
+                           ('VALIGN', (0, 0), (-1, 0), 'MIDDLE'), ('VALIGN', (0, 1), (0, -1), 'MIDDLE'),
+                           ('VALIGN', (1, 1), (-1, -1), 'TOP'), ('TOPPADDING', (0, 1), (-1, -1), 5),
+                           ('BOTTOMPADDING', (0, 1), (-1, -1), 6), ('LEFTPADDING', (0, 0), (-1, -1), 5)]))
+    v = os.path.join(a.get('vignettes', ''), l.get('vignette', ''))
+    img = Image(v, 44*mm, 44*mm) if l.get('vignette') and os.path.exists(v) else ''
+    L = st(fontSize=10.5, leading=13); V = st(fontName=FB, fontSize=14, leading=17)
+    info = Table([[Paragraph('Référence', L), [Paragraph(rl(_ref_plan(l)), V),
+                                               Paragraph(rl(_design_courte(l['designation'])), st(fontName=FB, fontSize=10.5, leading=13))]],
+                  [Paragraph('Qté commandée', L), Paragraph(f'{n} pièces' if n > 1 else '1 pièce', st(fontName=FB, fontSize=24, leading=28))],
+                  [Paragraph('Expédition client', L), Paragraph(rl(a['expedition']), V)],
+                  [Paragraph('Référent', L), Paragraph(_initiales(a.get('referent', '')), V)]],
+                 colWidths=[40*mm, 89*mm], rowHeights=[13*mm, 13*mm, 10*mm, 10*mm])
+    info.setStyle(TableStyle([('LINEBELOW', (0, 0), (-1, -2), .5, TRAIT), ('VALIGN', (0, 0), (-1, -1), 'MIDDLE')]))
+    box = Table([[img, info]], colWidths=[50*mm, 132*mm])
+    box.setStyle(TableStyle([('BOX', (0, 0), (-1, -1), .6, TRAIT), ('LINEAFTER', (0, 0), (0, 0), .5, TRAIT),
+                             ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'), ('ALIGN', (0, 0), (0, 0), 'CENTER')]))
+    return [_haut(a, logo, 'Procédure Bride', GRIS), Spacer(1, 5*mm), box, Spacer(1, 5*mm), t, Spacer(1, 5*mm),
+            CadreObs(hmax=20*mm, hmin=12*mm)]
+
+
 def fabrication(a, f, logo, out):
     m = f['metier']; K = colors.HexColor(COUL[m]); appro = m != 'Contrôle'
     info = _info([('Délai atelier', _rouge(a['delai_atelier'])), ('Expédition client', _noir(a['expedition'])),
@@ -367,7 +476,16 @@ def fabrication(a, f, logo, out):
         import copy as _c
         return [_haut(a, logo, m, K), Spacer(1, 6*mm), _c.deepcopy(info), Spacer(1, 4*mm), _autres(f.get('autres_pieces')),
                 Spacer(1, 3*mm), _gravure(f.get('gravure'), K),
-                Spacer(1, 5*mm), _c.deepcopy(t), Spacer(1, 4*mm), _c.deepcopy(obs)] + _c.deepcopy(mention)
+                Spacer(1, 5*mm), _c.deepcopy(t), Spacer(1, 4*mm), _c.deepcopy(obs)] + _c.deepcopy(mention) + proc()
+    def proc():
+        if not f.get('procedure_bride') or m == 'Achats':
+            return []
+        out_ = []
+        for l in f['lignes']:
+            if l.get('procedure') is False:
+                continue
+            out_ += [PageBreak()] + procedure_bride(a, f, l, logo)
+        return out_
     _construire(out, f"Fiche atelier {m} {a['affaire']}", story, a['affaire'], appro, K, versos)
 
 
