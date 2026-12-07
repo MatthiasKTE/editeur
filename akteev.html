@@ -1599,8 +1599,8 @@ function demandeBandeau(R){const q=(R||[]).filter(r=>txt(r.Statut)==='Question'&
    Bouton « Expédier (UPS / DSV) » sur la fiche d'un BL : destinataire à valider, colis (L × l × h cm + poids kg),
    contenu (« Pces »), UPS Standard (case « Livraison avant 12h », exceptionnelle), enlèvement 14 h – 17 h :
    demande avant 12 h → le jour même ; après 12 h → jour ouvré suivant, sauf si un passage est déjà prévu le jour même.
-   La demande est enregistrée dans « Demandes Claude » (titre « Expédition DSV – BL-… »), données en JSON après EXP_SEP.
-   Elle n'est PAS traitée par la tâche planifiée : Claude la passe sur xpress.dsv.com dans la conversation, à la demande
+   La demande est enregistrée dans « Demandes Claude » (titre « Expédition DSV – BL-… », statut En cours), données en JSON après EXP_SEP.
+   Statut « En cours » dès la création : la tâche planifiée « Demandes Claude » ne prend que les « Nouvelle », elle ne la traite donc pas : Claude la passe sur xpress.dsv.com dans la conversation, à la demande
    (« traite les expéditions »), après accord, puis écrit le n° de suivi UPS dans le BL (Transporteur, N° de suivi).
    Plus tard : envoi direct par l'API DSV XPress via la passerelle (clés DSV jamais dans cette page publique). */
 const EXP_TITRE='Expédition DSV',EXP_SEP='--- données expédition (ne pas modifier) ---';
@@ -1707,8 +1707,9 @@ async function fenetreExpedition(bl){
       D.observations?`Observations : ${D.observations}`:''].filter(Boolean).join('\n');
     const b=$('xOk');b.disabled=true;
     try{const t=MODS.demande.t,sc=sch(t),o=(n,x)=>(sc.par[n]?.select_options||[]).find(q=>q.value===x)?.id;
-      const corpsR={'Demande':`${EXP_TITRE} – ${nBL} – ${D.client}`.slice(0,90),'Type':o('Type','Expédition DSV')??o('Type','Autre'),'Statut':o('Statut','Nouvelle'),
-        'Priorité':o('Priorité',D.enlevement.date===expIso(d)?'Urgente':'Normale'),'Demandeur':[MOI],'Description':lisible+'\n\n'+EXP_SEP+'\n'+JSON.stringify(D),'Affaire':D.affaire,'Créée le':d.toISOString()};
+      const corpsR={'Demande':`${EXP_TITRE} – ${nBL} – ${D.client}`.slice(0,90),'Type':o('Type','Expédition DSV')??o('Type','Autre'),'Statut':o('Statut','En cours'),
+        'Priorité':o('Priorité',D.enlevement.date===expIso(d)?'Urgente':'Normale'),'Demandeur':[MOI],'Description':lisible+'\n\n'+EXP_SEP+'\n'+JSON.stringify(D),'Affaire':D.affaire,'Créée le':d.toISOString(),
+        'Journal':`${d.toLocaleDateString('fr-FR')} ${d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})} – demande d’expédition créée depuis le BL (statut En cours : traitée dans Cowork, pas par la tâche planifiée)`};
       const r=await api(`/rows/table/${t}/?user_field_names=true`,{method:'POST',body:JSON.stringify(corpsR)});majRow(t,r);majCompteurs();
       const consigne=`Traite l’expédition Akteev n° ${r.id} (${nBL}) sur DSV XPress.`;
       try{await navigator.clipboard.writeText(consigne)}catch(e){}
