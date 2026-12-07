@@ -483,9 +483,9 @@ const MODS={
    ordreForm:['N° NC','Affaire','Date de détection','Origine','Secteur','Fournisseur','Repère / pièce','Quantité','Description','Décision','Plan d\'action','Responsable','Échéance','Coût direct','Statut','Soldée le']},
  cf:{t:1263348,nom:'Commandes fournisseurs',un:'commande fournisseur',fem:true,ico:'cf',grp:'Achats',cols:['N° CF','Fournisseur','Affectation','Affaire','Date','Délai','Total','Statut','PDF'],statut:'Statut',date:'Date',ref:'Demandeur',num:'N° CF',
    liees:[{nom:'Lignes',t:1263349,lien:'Commande',cols:['Description','Réf. fournisseur','Quantité','Prix unitaire','Montant','Affectation','Affaire'],ordre:'Ordre',ajout:true},{nom:'Factures',mod:'ffact',lien:'CF'}],cacheStatuts:['Annulée']},
- ffact:{t:1318208,nom:'Factures fournisseurs',un:'facture fournisseur',fem:true,ico:'cf',grp:'Achats',cols:['Échéance','Fournisseur','Fournisseur lu','N° facture','Date facture','Montant HT','Montant TTC','N° affaire','CF','Rapprochement','Écart HT','Saisie Axonaut','Statut paiement'],
-   statut:'Statut paiement',date:'Échéance',num:'N° facture',cacheStatuts:['Payée'],libOuverts:'À payer / litige',ordreStatuts:['À payer','Litige','Payée'],
-   ordreForm:['N° facture','Fournisseur','Fournisseur lu','Date facture','Échéance','Échéance calculée','Montant HT','TVA','Montant TTC','Devise','N° affaire','Affaire','CF','Montant CF HT','Écart HT','Rapprochement','Écart accepté','Commentaire','Statut paiement','Saisie Axonaut','ID Axonaut','Source','Boîte mail','Chemin fichier','PDF','Détail lignes','Reçue le','Clé']},
+ ffact:{t:1318208,nom:'Factures fournisseurs',un:'facture fournisseur',fem:true,ico:'cf',grp:'Achats',cols:['Échéance','Fournisseur','Fournisseur lu','N° facture','Date facture','Montant HT','Montant TTC','N° affaire','CF','Rapprochement','Écart HT','Saisie Axonaut','Statut paiement','Payée le'],
+   statut:'Statut paiement',date:'Échéance',num:'N° facture',cacheStatuts:['Payée'],solde:'Payée',faitLe:'Payée le',libOuverts:'À payer / litige',ordreStatuts:['À payer','Litige','Payée'],
+   ordreForm:['N° facture','Fournisseur','Fournisseur lu','Date facture','Échéance','Échéance calculée','Montant HT','TVA','Montant TTC','Devise','N° affaire','Affaire','CF','Montant CF HT','Écart HT','Rapprochement','Écart accepté','Commentaire','Statut paiement','Payée le','Saisie Axonaut','ID Axonaut','Source','Boîte mail','Chemin fichier','PDF','Détail lignes','Reçue le','Clé']},
  consult:{t:1274941,nom:'Consultations SST',un:'consultation',fem:true,ico:'ddp',grp:'Achats',cols:['Réf','Devis','Fournisseur','Envoyée le','Réponse','Réponse le','Montant','Délai','Archivage','Dossier réponses'],statut:'Réponse',cacheStatuts:['Annulée']},
  fournisseurs:{t:1260241,nom:'Fournisseurs',un:'fournisseur',ico:'fournisseurs',grp:'Achats',cols:['Nom','Type','Pays','Contact','E-mail','Devise','Conditions de paiement'],
    liees:[{nom:'Commandes fournisseurs',mod:'cf',lien:'Fournisseur'},{nom:'Factures',mod:'ffact',lien:'Fournisseur'},{nom:'Consultations SST',mod:'consult',lien:'Fournisseur'},{nom:'Synthèse pièces',mod:'synthese',lien:'Intervenant'},{nom:'Non-conformités',mod:'nc',lien:'Fournisseur'}]},
@@ -2991,7 +2991,7 @@ function dessinerCompta(){
     return`<tr data-id="${r.id}"><td style="${retard?'color:var(--rouge,#C62828);font-weight:600':proche?'color:#E67E22;font-weight:600':''}">${dfr(x.ech)}${r['Échéance calculée']?' <span title="échéance estimée" style="color:var(--mut)">*</span>':''}</td>
       <td class="prim" title="${esc('Lu sur la facture : '+(r['Fournisseur lu']||''))}">${esc(ffNom(r))}</td><td>${esc(r['N° facture']||'')}</td><td>${dfr(x.dt)}</td>
       <td class="n">${finE(x.ht)}</td><td class="n">${finE(x.ttc)}</td><td>${esc(r['N° affaire']||'')}</td><td>${CP_MODES[x.mode]}</td>
-      <td>${esc(x.st)}${/^à vérifier/i.test(txt(r.Rapprochement))?' <span title="à vérifier" style="color:#E67E22">●</span>':''}</td>
+      <td>${esc(x.st)}${x.st==='Payée'&&r['Payée le']?` <span style="color:var(--mut);font-size:12px">le ${dfr(r['Payée le'])}</span>`:''}${/^à vérifier/i.test(txt(r.Rapprochement))?' <span title="à vérifier" style="color:#E67E22">●</span>':''}</td>
       <td style="white-space:nowrap">${/^https?:/.test(u)?`<a href="${esc(u)}" target="_blank" rel="noopener" class="cpPdf" title="Ouvrir le PDF (SharePoint)">PDF</a>`:''}${x.st!=='Payée'?` <button class="btn cpPay" data-id="${r.id}" title="Marquer comme payée">Payée</button>`:''}</td></tr>`};
   let corps='';
   if(gk){const G=new Map();for(const x of L){const g=gk(x);if(!G.has(g))G.set(g,[]);G.get(g).push(x)}
@@ -3038,8 +3038,8 @@ function dessinerCompta(){
     dessinerCompta()});
   document.querySelectorAll('#cpT tbody tr[data-id]').forEach(tr=>tr.onclick=e=>{if(e.target.closest('a,button'))return;location.hash='#/ffact/'+tr.dataset.id});
   document.querySelectorAll('.cpPay').forEach(b=>b.onclick=async e=>{e.stopPropagation();const id=+b.dataset.id,r=S.rows[MODS.ffact.t].find(x=>x.id===id);
-    if(!confirm(`Marquer la facture ${r['N° facture']} (${r['Fournisseur lu']}) comme payée ?`))return;b.disabled=true;
-    try{await api(`/rows/table/${MODS.ffact.t}/${id}/?user_field_names=true`,{method:'PATCH',body:JSON.stringify({'Statut paiement':'Payée'})});await charger(MODS.ffact.t,true);toast('Facture marquée payée');dessinerCompta()}catch(x){toast('Échec : '+x.message,true);b.disabled=false}});
+    const dp=prompt(`Facture ${r['N° facture']} (${r['Fournisseur lu']}) payée le (jj/mm/aaaa) :`,dfr(auj()));if(dp==null)return;const dIso=lireDateFr(dp)||(/^\d{4}-\d{2}-\d{2}$/.test(dp.trim())?dp.trim():null);if(!dIso){toast('Date de paiement illisible',true);return}b.disabled=true;
+    try{await api(`/rows/table/${MODS.ffact.t}/${id}/?user_field_names=true`,{method:'PATCH',body:JSON.stringify({'Statut paiement':'Payée','Payée le':String(dIso).slice(0,10)})});await charger(MODS.ffact.t,true);toast('Facture marquée payée');dessinerCompta()}catch(x){toast('Échec : '+x.message,true);b.disabled=false}});
   $('cpMaj').onclick=async()=>{await charger(MODS.ffact.t,true);dessinerCompta();toast('Données rechargées')};
   $('cpCsv').onclick=()=>{const v=s=>`"${String(s??'').replace(/"/g,'""')}"`,n=x=>String((+x||0).toFixed(2)).replace('.',',');
     const c=['Échéance;Fournisseur;N° facture;Date facture;HT;TTC;Affaire;Paiement;Statut;PDF'].concat(L.map(x=>[x.ech,v(ffNom(x.r)),v(x.r['N° facture']),x.dt,n(x.ht),n(x.ttc),v(x.r['N° affaire']),CP_MODES[x.mode],x.st,v(x.r['Chemin fichier'])].join(';'))).join('\r\n');
