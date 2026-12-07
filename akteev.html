@@ -5790,6 +5790,7 @@ async function faOuvrirExistante(nom){
     if(!t){const rn=norm(fi.referent_achat||fi.referent||G.referent||'').trim();const rr=rn&&E.REF.find(r=>[r['Nom complet'],r.Nom].some(x=>x&&norm(txt(x)).trim()===rn));if(rr)E.ch.faRef=String(rr.id)}
     if(!ach&&fi.autres_pieces&&typeof fi.autres_pieces==='object'){const ap=fi.autres_pieces;E.ch.faApK=!!ap.kte;E.ch.faApS=!!ap.sst;E.ch.faApA=!!ap.aucune&&!ap.kte&&!ap.sst}
     if(!ach&&fi.gravure&&typeof fi.gravure==='object'){E.ch.faGrav=fi.gravure.oui?'oui':'non';if(fi.gravure.oui){E.ch.faGravTxt=fi.gravure.texte||'';E.ch.faGravProc=/laser/i.test(fi.gravure.procede||'')?'Laser':'Machine'}}
+    if(!ach){E.ch.faPB=!!fi.procedure_bride;E.ch.faPBBruts=(fi.procedure_bride&&fi.procedure_bride.bruts)||''}
     E.ch.faObs=(Array.isArray(fi.observations)?fi.observations:[fi.observations]).filter(Boolean).join('\n');
     const reste=E.aff.map(faCopie),pris=new Set();
     const LF=(fi.lignes||[]).map(x=>{const l={orig:'Fiche',rep:String(x.rep??''),des:x.designation||x.des||'',ref:ach?'':(x.ref||''),reff:ach?(x.ref_fournisseur||x.ref||''):'',qte:x.qte??'',
@@ -5870,6 +5871,13 @@ function faDessiner(){
         <input id="faGravTxt" placeholder="Texte à graver" value="${esc(v('faGravTxt',''))}" style="flex:1;min-width:180px;border:1px solid var(--trait);border-radius:7px;padding:6px 8px" ${g==='oui'?'':'disabled'}>
         ${faSel('faGravProc',[['Machine','Machine'],['Laser','Laser']],v('faGravProc','Machine')).replace('<select','<select style="border:1px solid var(--trait);border-radius:7px;padding:6px 8px" '+(g==='oui'?'':'disabled'))}
       </div>`}
+    // Procédure Bride (07/12/2026) : page « Procédure Bride » par référence après la fiche ; cochée d'office s'il y a une bride
+    if(!ach){const pb=v('faPB',null)??FT.lignes.some(l=>l.coche&&/bride/i.test(l.des||''));
+      h+=`<div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-top:12px;padding:8px 10px;border:1px solid var(--trait);border-radius:8px;background:#fff">
+        <label><input type="checkbox" id="faPB" ${pb?'checked':''}> <b>Procédure Bride</b></label>
+        <input id="faPBBruts" placeholder="Bruts fournis : format et matière (ex. disques Ø125 × 20 P265GH)" value="${esc(v('faPBBruts',''))}" style="flex:1;min-width:260px;border:1px solid var(--trait);border-radius:7px;padding:6px 8px" ${pb?'':'disabled'}>
+        <span class="mut" style="font-size:12px;flex-basis:100%">Une page par référence au verso : bruts, contrôle 10 % (min. 5, 1re et dernière, 100 % des cotes), visuel 100 %, comptage / huilage / emballage, retour au référent pour le BL.</span>
+      </div>`}
     const inp=(i,c,w,num)=>`<input data-li="${i}" data-c="${c}" value="${esc(FT.lignes[i][c]??'')}" ${num?'type="number" min="0" step="any"':''} style="width:${w};border:1px solid var(--trait);border-radius:6px;padding:4px 6px;${num?'text-align:right':''}">`;
     const cols=ach?[['rep','Rep.','56px'],['des','Désignation','100%'],['reff','Réf. fournisseur','120px'],['four','Fournisseur','110px'],['dim','Dimensions','100px'],['qte','Qté','60px',1],['pour','Pour','110px']]
       :[['rep','Rep.','56px'],['des','Désignation','100%'],['ref','Réf. / n° de plan','120px'],['qte','Qté','60px',1],['mat','Matière','110px'],['trait','Traitement','100px'],['dim','Dimensions finies','110px']];
@@ -5902,6 +5910,7 @@ function faDessiner(){
   if($('faMet'))$('faMet').onchange=()=>{faLire();faMetier(FT.ch.faMet);faDessiner()};
   if($('faTache'))$('faTache').onchange=()=>{faLire();const t=FT.TT.find(r=>String(r.id)===FT.ch.faTache);if(t){if(t['Échéance'])FT.ch.faDelai=t['Échéance'];const r=ids(t['Référent'])[0];if(r)FT.ch.faRef=String(r)}faDessiner()};
   $('mCorps').querySelectorAll('input[name=faGrav]').forEach(e=>e.onchange=()=>{faLire();faDessiner()});
+  if($('faPB'))$('faPB').onchange=()=>{faLire();faDessiner()};
   ['faApA','faApK','faApS'].forEach(k=>{const e=$(k);if(e)e.onchange=()=>{if(e.checked){if(k==='faApA'){$('faApK').checked=false;$('faApS').checked=false}else $('faApA').checked=false}faLire();faDessiner()}});
   $('mCorps').querySelectorAll('input[type=checkbox][data-li]').forEach(e=>e.onchange=()=>{e.closest('tr').style.background=e.checked?'#F0FDF4':'';faTotal()});
   $('mCorps').querySelectorAll('input[data-c=qte]').forEach(e=>e.oninput=faTotal);
@@ -5999,7 +6008,7 @@ async function faConstruirePDF(a,f,opt={}){
       return{cells,pd,h:Math.max(...cells.map(c=>c.h))+pd.t+pd.b,i}});
     return{xs,W,rows,largeur:W.reduce((s,v)=>s+v,0),dessiner(liste,y){
       for(const r of liste){for(let j=0;j<W.length;j++){const bg=spec.bg&&spec.bg(r.i,j);if(bg){doc.setFillColor(...bg);doc.rect(xs[j],y,W[j],r.h,'F')}}
-        r.cells.forEach((c,j)=>{let yy=spec.valign==='top'?y+r.pd.t:y+(r.h+r.pd.t-r.pd.b-c.h)/2;
+        r.cells.forEach((c,j)=>{let yy=(typeof spec.valign==='function'?spec.valign(r.i,j):spec.valign)==='top'?y+r.pd.t:y+(r.h+r.pd.t-r.pd.b-c.h)/2;
           for(const e of c.it){const ew=e.w??c.iw;const x=c.al==='center'?xs[j]+(W[j]+r.pd.l-r.pd.r-ew)/2:c.al==='right'?xs[j]+W[j]-r.pd.r-ew:xs[j]+r.pd.l;e.draw(x,yy,c.iw);yy+=e.h}});
         r.y=y;y+=r.h}
       const y0=liste[0].y,y1=y,x0=xs[0],x1=xs[0]+W.reduce((s,v)=>s+v,0);
@@ -6079,6 +6088,56 @@ async function faConstruirePDF(a,f,opt={}){
     if(!obs.length){const dispo=BOT-y;let hh=24;if(dispo<24){if(dispo>=14)hh=dispo;else y=nouvellePage()}titreObs(y,hh);y+=hh}
     else{const O={size:13,lead:16.5},w=FW-12*pt,ps=obs.map(o=>para(String(o).startsWith('RC à compléter')?[{t:faLisible(o),bold:true,color:[192,0,0]}]:faLisible(o),O,w)),hh=tH+5*pt+ps.reduce((s,p)=>s+p.h,0)+6*pt;
       if(y+hh>BOT)y=nouvellePage();titreObs(y,hh);let yy=y+tH+5*pt;for(const p of ps){p.draw(FX+6*pt,yy);yy+=p.h}y+=hh}}
+  // Procédure Bride (07/12/2026, modèle D265191, même rendu que generer_fiche_atelier.py) : une page par référence
+  if(!ach&&f.procedure_bride){const pbo=typeof f.procedure_bride==='object'?f.procedure_bride:{},GT=[140,140,140];
+    const S={size:9.5,lead:11.8},SB={size:11.5,lead:14,bold:true},GR={size:9,lead:11,color:GRIS},TH={size:14,lead:17,bold:true};
+    const trait=(w=26)=>({h:6,w,draw(x,yy){doc.setDrawColor(122,122,122);doc.setLineWidth(.6*pt);doc.line(x,yy+5.6,x+w,yy+5.6)}});
+    const coche=t=>iw=>({h:5,w:iw,draw(x,yy){caseC(false).draw(x,yy+.6);para(t,S,iw-5).draw(x+5,yy)}});
+    const esp=h=>({h,draw(){}});
+    const cons=(ti,runs)=>[P_(ti,SB),esp(1.2),P_(runs,S)];
+    const cst=(...lib)=>lib.flatMap((x,i)=>[...(i?[esp(3)]:[]),P_(x,S),trait()]);
+    const pcs=q=>q>1?`${q} pièces`:'1 pièce';
+    f.lignes.forEach((l,i)=>{if(l.procedure===false)return;
+      const n=+l.qte||0,nc=n<=5?n:Math.max(5,Math.ceil(n/10)),bruts=l.bruts||pbo.bruts||'';
+      const refP=(String(l.ref||'')+' '+String(l.designation||'')).match(/\b(ART\d+)\b/)?.[1]||String(l.ref||'').replace(/^\s*Réf\.?\s*/,'').trim();
+      const desC=String(l.designation||'').replace(/\s*[–—-]\s*plan\s+\S+\s*$/,'').trim();
+      let yy=nouvellePage();
+      const ht=TAB({w:[40,142],valign:'top',pad:()=>({l:0,r:0,t:3*pt,b:3*pt}),align:(i,j)=>j?'right':'left',rows:[[
+        [{h:24,w:24,draw(x,y2){try{doc.addImage(CF_LOGO,'JPEG',x,y2,24,24)}catch(e){}}}],
+        [P_('Procédure Bride',{...T,color:GRIS},{align:'right'}),P_(a.affaire,A,{align:'right'}),P_(faLisible(client),C,{align:'right'})].map(fn=>iw=>({...fn(iw),w:iw}))]]});
+      yy=ht.dessiner(ht.rows,yy)+5;
+      const L_={size:10.5,lead:13},V={size:14,lead:17,bold:true},im=opt.images?.[i];
+      const inf=TAB({w:[40,89],valign:'middle',pad:()=>({l:6*pt,r:6*pt,t:4*pt,b:4*pt}),rows:[
+        [P_('Référence',L_),[P_(faLisible(refP),V),P_(faLisible(desC),{size:10.5,lead:13,bold:true})]],
+        [P_('Qté commandée',L_),P_(pcs(n),{size:24,lead:28,bold:true})],
+        [P_('Expédition client',L_),P_(a.expedition||'',V)],[P_('Référent',L_),P_(faInitiales(a.referent),V)]]});
+      [13,13,10,10].forEach((hh,k)=>{inf.rows[k].h=Math.max(inf.rows[k].h,hh)});
+      const hInf=inf.rows.reduce((s2,r)=>s2+r.h,0),hBox=Math.max(hInf,50)+6,x0=FX;
+      doc.setDrawColor(...TRAIT);doc.setLineWidth(.6*pt);doc.rect(x0,yy,FW,hBox,'S');doc.setLineWidth(.5*pt);doc.line(x0+50,yy,x0+50,yy+hBox);
+      if(im)try{doc.addImage(im.data,im.fmt,x0+3,yy+(hBox-44)/2,44,44,undefined,'FAST')}catch(e){}
+      // tableau d'infos dans la case de droite (décalé de 50 mm + marge)
+      { const dx=x0+50+1.5-inf.xs[0];inf.xs.forEach((x,k)=>inf.xs[k]=x+dx);let y2=yy+(hBox-hInf)/2;
+        inf.dessiner(inf.rows,y2);doc.setDrawColor(...TRAIT);doc.setLineWidth(.5*pt);
+        for(let k=0;k<3;k++){y2+=inf.rows[k].h;doc.line(inf.xs[0],y2,inf.xs[0]+129,y2)}}
+      yy+=hBox+5;
+      const HD=t=>P_(t,{size:t.length<12?10.5:9,lead:t.length<12?12:10.5,bold:true,color:BLANC},{align:'center'});
+      const num=t=>P_(t,{size:16,lead:19,bold:true},{align:'center'});
+      const rows=[[HD('N°'),HD('Consigne'),HD('Théorique'),HD('Constaté'),[HD('Initiales'),HD('opérateur')]],
+        [num('1'),cons('Réception des bruts',[{t:'Compter les bruts reçus avant usinage. La quantité annoncée par le client est notée par Arnaud ou le référent. Écart → prévenir le référent avant de lancer la série.'}]),
+          [P_('Qté annoncée par le client :',GR),esp(2),trait(24),esp(2),P_(faLisible(bruts),GR)],cst('Bruts comptés :'),null],
+        [num('2'),cons('Contrôle dimensionnel – 10 %',[{t:`Contrôler 10 % des pièces, au minimum 5 (toutes jusqu'à 5 pièces), dont la première et la dernière. Contrôle à 100 % des cotes du plan. Étiqueter chaque pièce contrôlée avec son n° (ordre d'usinage) et reporter ce n° dans le RC Excel RC_${a.affaire}.xlsx.`}]),
+          [P_(pcs(nc),TH),P_(nc===n&&n<=5?'toutes':(n>1?`dont n° 1 et n° ${n}`:''),S),esp(2),coche('RC rempli')],cst('Pièces contrôlées :','Non conformes :'),null],
+        [num('3'),[...cons('Contrôle visuel – 100 %',[{t:'Contrôler toutes les pièces pendant la production si elle est manuelle, ou au déchargement du loader.'}]),P_('Aucune bavure, rayure ni copeau accepté.',GR)],
+          [P_(pcs(n),TH),P_('sans défaut',S)],cst('Pièces conformes :','Pièces écartées :'),null],
+        [num('4'),cons('Comptage, huilage et emballage',[{t:'Compter les pièces bonnes, les huiler, les emballer proprement et bien caler les brides. Bien séparer les références en cas de livraison multiple. Indiquer les pièces HS (ratées à l\'usinage) et les bruts rendus non usinés.'}]),
+          [P_(pcs(n),TH),P_('bonnes à livrer',S),esp(1.5),coche('Huilées'),coche('Bien emballées'),esp(1.5),P_('Bruts reçus = bonnes + HS + bruts rendus',GR)],
+          cst('Pièces bonnes :','Pièces HS :','Bruts rendus :'),null],
+        [num('5'),cons('Retour au référent',[{t:'Rendre ce document complété au référent pour l\'édition du BL.'}]),null,[esp(1),coche('Rendu le : ________')],null]];
+      const tb=TAB({w:[11,76,38,38,19],grille:true,bg:(i)=>i===0?GT:null,valign:(i,j)=>i===0||j===0?'middle':'top',align:(i,j)=>i===0||j===0?'center':'left',
+        pad:(i)=>({l:5*pt,r:5*pt,t:i?5*pt:4*pt,b:i?6*pt:4*pt}),rows});
+      yy=tb.dessiner(tb.rows,yy)+5;
+      { const tH=6.5,hh=Math.max(12,Math.min(20,BOT0-yy));doc.setFillColor(...FOND);doc.rect(FX,yy,FW,tH,'F');doc.setDrawColor(154,154,154);doc.setLineWidth(.6*pt);doc.rect(FX,yy,FW,hh,'S');
+        doc.setDrawColor(...TRAIT);doc.setLineWidth(.5*pt);doc.line(FX,yy+tH,FX+FW,yy+tH);fnt(10,true);doc.setTextColor(...NOIR);doc.text('Observations',FX+6*pt,yy+tH-2)}})}
   // Pied de chaque page : « Page x/N » en bas au centre, flèche « Suite au verso » sauf sur la dernière ;
   // page 1 des fiches de fabrication (sauf Contrôle) : tableaux Appro matière (2 lignes) / Appro outillage (1 ligne),
   // colonnes Fournisseur / ARC (case étroite, croix à réception de l'ARC fournisseur, 05/11/2026) / Date de livraison
@@ -6122,6 +6181,8 @@ async function faCreerFiche(){
       return ach?{...v,...x,ref:String(l.reff||'').trim(),fournisseur:l.four||'',dimensions:l.dim||'',qte:num(l.qte),pour:l.pour||''}
         :{...v,...x,ref:String(l.ref||'').trim(),qte:num(l.qte),matiere:l.mat||'',traitement:l.trait||'',dimensions:l.dim||''}}),
     observations:String(c.faObs||'').split('\n').map(x=>x.trim()).filter(Boolean),...(ED?{modifiee:jour}:{})};
+  const pbOn=!ach&&(c.faPB??L.some(l=>/bride/i.test(l.des||'')));
+  if(pbOn){fe.procedure_bride={bruts:String(c.faPBBruts||'').trim()};fe.rc=true}
   const imgs=new Map();for(const s of new Set(L.map(l=>l.vig||FT.vigAff).filter(Boolean)))imgs.set(s,await faImage(s));
   const images=ach?[]:L.map(l=>imgs.get(l.vig||FT.vigAff)||null);
   const {blob,pages}=await faConstruirePDF(aff,fe,{images,modifiee:ED?jour:''});
