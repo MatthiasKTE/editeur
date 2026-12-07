@@ -6089,7 +6089,7 @@ async function faConstruirePDF(a,f,opt={}){
     else{const O={size:13,lead:16.5},w=FW-12*pt,ps=obs.map(o=>para(String(o).startsWith('RC à compléter')?[{t:faLisible(o),bold:true,color:[192,0,0]}]:faLisible(o),O,w)),hh=tH+5*pt+ps.reduce((s,p)=>s+p.h,0)+6*pt;
       if(y+hh>BOT)y=nouvellePage();titreObs(y,hh);let yy=y+tH+5*pt;for(const p of ps){p.draw(FX+6*pt,yy);yy+=p.h}y+=hh}}
   // Procédure Bride (07/12/2026, modèle D265191, même rendu que generer_fiche_atelier.py) : une page par référence
-  if(!ach&&f.procedure_bride){const pbo=typeof f.procedure_bride==='object'?f.procedure_bride:{},GT=[140,140,140];
+  if(!ach&&f.procedure_bride){const pbo=typeof f.procedure_bride==='object'?f.procedure_bride:{},GT=K;   // en-têtes couleur du métier (07/12/2026)
     const S={size:9.5,lead:11.8},SB={size:11.5,lead:14,bold:true},GR={size:9,lead:11,color:GRIS},TH={size:14,lead:17,bold:true};
     const trait=(w=26)=>({h:6,w,draw(x,yy){doc.setDrawColor(122,122,122);doc.setLineWidth(.6*pt);doc.line(x,yy+5.6,x+w,yy+5.6)}});
     const coche=t=>iw=>({h:5,w:iw,draw(x,yy){caseC(false).draw(x,yy+.6);para(t,S,iw-5).draw(x+5,yy)}});
@@ -6123,16 +6123,16 @@ async function faConstruirePDF(a,f,opt={}){
       const HD=t=>P_(t,{size:t.length<12?10.5:9,lead:t.length<12?12:10.5,bold:true,color:BLANC},{align:'center'});
       const num=t=>P_(t,{size:16,lead:19,bold:true},{align:'center'});
       const rows=[[HD('N°'),HD('Consigne'),HD('Théorique'),HD('Constaté'),[HD('Initiales'),HD('opérateur')]],
-        [num('1'),cons('Réception des bruts',[{t:'Compter les bruts reçus avant usinage. La quantité annoncée par le client est notée par Arnaud ou le référent. Écart → prévenir le référent avant de lancer la série.'}]),
+        [num('1'),cons('Réception des bruts',[{t:'Compter les bruts reçus avant usinage. La quantité annoncée par le client est notée par Arnaud ou le référent.\nÉcart → prévenir le référent avant de lancer la série.'}]),
           [P_('Qté annoncée par le client :',GR),esp(2),trait(24),esp(2),P_(faLisible(bruts),GR)],cst('Bruts comptés :'),null],
-        [num('2'),cons('Contrôle dimensionnel – 10 %',[{t:`Contrôler 10 % des pièces, au minimum 5 (toutes jusqu'à 5 pièces), dont la première et la dernière. Contrôle à 100 % des cotes du plan. Étiqueter chaque pièce contrôlée avec son n° (ordre d'usinage) et reporter ce n° dans le RC Excel RC_${a.affaire}.xlsx.`}]),
+        [num('2'),cons('Contrôle dimensionnel – 10 %',[{t:`Contrôler 10 % des pièces, au minimum 5 (toutes jusqu'à 5 pièces), dont la première et la dernière. Contrôle à 100 % des cotes du plan.\nÉtiqueter chaque pièce contrôlée avec son n° (ordre d'usinage) et reporter ce n° dans le RC Excel RC_${a.affaire}.xlsx.`}]),
           [P_(pcs(nc),TH),P_(nc===n&&n<=5?'toutes':(n>1?`dont n° 1 et n° ${n}`:''),S),esp(2),coche('RC rempli')],cst('Pièces contrôlées :','Non conformes :'),null],
         [num('3'),[...cons('Contrôle visuel – 100 %',[{t:'Contrôler toutes les pièces pendant la production si elle est manuelle, ou au déchargement du loader.'}]),P_('Aucune bavure, rayure ni copeau accepté.',GR)],
           [P_(pcs(n),TH),P_('sans défaut',S)],cst('Pièces conformes :','Pièces écartées :'),null],
-        [num('4'),cons('Comptage, huilage et emballage',[{t:'Compter les pièces bonnes, les huiler, les emballer proprement et bien caler les brides. Bien séparer les références en cas de livraison multiple. Indiquer les pièces HS (ratées à l\'usinage) et les bruts rendus non usinés.'}]),
+        [num('4'),cons('Comptage, huilage et emballage',[{t:'Compter les pièces bonnes, les huiler, les emballer proprement et bien caler les brides.\nBien séparer les références en cas de livraison multiple.\nIndiquer les pièces HS (ratées à l\'usinage) et les bruts rendus non usinés.'}]),
           [P_(pcs(n),TH),P_('bonnes à livrer',S),esp(1.5),coche('Huilées'),coche('Bien emballées'),esp(1.5),P_('Bruts reçus = bonnes + HS + bruts rendus',GR)],
           cst('Pièces bonnes :','Pièces HS :','Bruts rendus :'),null],
-        [num('5'),cons('Retour au référent',[{t:'Rendre ce document complété au référent pour l\'édition du BL.'}]),null,[esp(1),coche('Rendu le : ________')],null]];
+        [num('5'),cons('Retour au référent',[{t:'Rendre ce document complété au référent pour l\'édition du BL.'}]),null,[esp(1),P_('Rendu le : ________',S)],null]];
       const tb=TAB({w:[11,76,38,38,19],grille:true,bg:(i)=>i===0?GT:null,valign:(i,j)=>i===0||j===0?'middle':'top',align:(i,j)=>i===0||j===0?'center':'left',
         pad:(i)=>({l:5*pt,r:5*pt,t:i?5*pt:4*pt,b:i?6*pt:4*pt}),rows});
       yy=tb.dessiner(tb.rows,yy)+5;
