@@ -5421,10 +5421,16 @@ async function retrouverMail(j,ews){
    contacts nommés + sociétés dont on tutoie tous les interlocuteurs (Coste, Sothim, 30/10/2026) ;
    Kevin Thibault et Nicolas Aumont tutoyés (05/11/2026). */
 const TON_CONTACTS=[{n:/fouray/i,p:'Michael',tu:1},{n:/mertz/i,p:'Mikael',tu:0},{n:/billaud/i,p:'Anne',tu:1},{n:/gu[eé]rin/i,p:'Benoît',tu:1},
-  {n:/thibault/i,p:'Kevin',tu:1},{n:/aumont/i,p:'Nicolas',tu:1}];
-const TON_SOCIETES=/coste|sothim/i;
+  {n:/thibault/i,p:'Kevin',tu:1},{n:/aumont/i,p:'Nicolas',tu:1},
+  {n:/foulques|aeroservices@/i,p:'Fred',tu:1},{n:/vannier/i,p:'Monsieur Vannier',tu:0}];
+// Tutoiement par société (règle validée le 19/11/2026 + Shapers 27/11/2026, intégrée le 08/12/2026) : nom / code client ou domaine e-mail
+const TON_SOCIETES=/coste|sothim|a[ée]ro ?services|edalis|oratech|europe ?technologies|\badi\b|shapers/i;
 function prenomDe(c){const nom=String(c?.name||'').trim(),adr=String(c?.address||'').toLowerCase();
-  let p=nom&&!/@/.test(nom)?nom.split(/\s+/)[0]:(adr.split('@')[0].split(/[._-]/)[0]||'');
+  // « NOM Prénom » ou « Nom, Prénom » : prendre le prénom (08/12/2026)
+  const mots=nom.includes(',')?nom.split(',').reverse().join(' ').trim().split(/\s+/):nom.split(/\s+/);
+  const maj=w=>w.length>1&&w===w.toUpperCase()&&/[A-ZÀ-Ý]/.test(w);
+  const choix=mots.length>1&&maj(mots[0])&&!maj(mots[1])?mots[1]:mots[0];
+  let p=nom&&!/@/.test(nom)?choix:(adr.split('@')[0].split(/[._-]/)[0]||'');
   if(!p||p.length<2)return'';return p.charAt(0).toUpperCase()+p.slice(1).toLowerCase()}
 function tonClient(cli,contact,ctxCli){
   const nom=String(contact?.name||''),adr=String(contact?.address||'');
