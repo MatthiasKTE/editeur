@@ -1635,7 +1635,7 @@ function expAdresse(txtAdr,cli){
 function boutonExpBL(r){
   const suivi=String(r['N° de suivi']||'').trim();
   if(suivi)return`<a class="btn" href="https://www.ups.com/track?loc=fr_FR&tracknum=${encodeURIComponent(suivi)}" target="_blank" title="Suivi du colis chez UPS">📦 Suivi ${esc(suivi)}</a>`;
-  if(!peutEcrire('demande'))return'';
+  if(!peutEcrire('demande')&&!peutEcrire('bl'))return''; // 08/12/2026 : ouvert à qui peut modifier les BL (la passerelle limite aux demandes « Expédition DSV »)
   return`<button class="btn" id="bExp" title="Demande de transport UPS via le portail DSV XPress (étiquette + enlèvement)">📦 Expédier (UPS / DSV)</button>`}
 const expChamp=(id,lab,val,att='')=>`<label class="mut" style="font-size:12.5px">${lab}<input id="${id}" value="${esc(val??'')}" ${att} style="display:block;width:100%;margin-top:3px;border:1px solid var(--trait);border-radius:7px;padding:7px"></label>`;
 async function fenetreExpedition(bl){
@@ -1713,12 +1713,12 @@ async function fenetreExpedition(bl){
       const r=await api(`/rows/table/${t}/?user_field_names=true`,{method:'POST',body:JSON.stringify(corpsR)});majRow(t,r);majCompteurs();
       const consigne=`Traite l’expédition Akteev n° ${r.id} (${nBL}) sur DSV XPress.`;
       try{await navigator.clipboard.writeText(consigne)}catch(e){}
-      ouvrirModal('Demande d’expédition enregistrée',`<p style="margin-top:0">Demande <a href="#/demande/${r.id}">n° ${r.id}</a> enregistrée : ${D.colis.length} colis, ${pt.toLocaleString('fr-FR')} kg, enlèvement le ${dfr(D.enlevement.date)} entre 14 h et 17 h${D.enlevement.dejaDemande?' (passage déjà demandé)':''}.</p>
+      ouvrirModal('Demande d’expédition enregistrée',`<p style="margin-top:0">Demande ${peutVoir('demande')?`<a href="#/demande/${r.id}">n° ${r.id}</a>`:'n° '+r.id} enregistrée : ${D.colis.length} colis, ${pt.toLocaleString('fr-FR')} kg, enlèvement le ${dfr(D.enlevement.date)} entre 14 h et 17 h${D.enlevement.dejaDemande?' (passage déjà demandé)':''}.</p>
         <p>Pour créer l’envoi et l’étiquette UPS : collez cette consigne dans Claude (Cowork, projet Akteev). Claude remplit le portail DSV, vous demande votre accord avant de valider, puis écrit le n° de suivi dans le BL.</p>
         <textarea id="xCons" readonly style="width:100%;height:56px;font:13px/1.45 inherit;border:1px solid var(--trait);border-radius:8px;padding:8px">${esc(consigne)}</textarea>`,
-        `<button class="btn" id="xVoir">Voir la demande</button><button class="btn p" id="xCop">Copier la consigne</button>`);
+        `${peutVoir('demande')?'<button class="btn" id="xVoir">Voir la demande</button>':''}<button class="btn p" id="xCop">Copier la consigne</button>`);
       $('xCop').onclick=async()=>{try{await navigator.clipboard.writeText(consigne)}catch(e){$('xCons').select();document.execCommand('copy')}toast('Consigne copiée')};
-      $('xVoir').onclick=()=>{fermerModal(true);location.hash='#/demande/'+r.id}}
+      if($('xVoir'))$('xVoir').onclick=()=>{fermerModal(true);location.hash='#/demande/'+r.id}}
     catch(e){toast('Enregistrement impossible : '+e.message,true);b.disabled=false}}
 }
 
