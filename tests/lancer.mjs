@@ -1,0 +1,165 @@
+// Banc de tests d'Akteev — à lancer AVANT chaque publication :  node tests/lancer.mjs
+// Ouvre akteev.html (copie locale, PASSERELLE vidée) dans Chromium avec un faux Baserow rempli de données fictives,
+// parcourt tous les écrans et vérifie les règles métier. Rien n'est envoyé à Baserow, Microsoft ni GitHub.
+// Options : --fichier=<chemin de akteev.html>  --captures (enregistre une capture par écran dans tests/resultats/)
+import { createRequire } from 'node:module';
+const { chromium } = createRequire(import.meta.url)('playwright'); // Playwright installé globalement ou dans le dossier
+import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { fauxBaserow } from './faux-baserow.mjs';
+import { SCHEMA, CAS } from './donnees.mjs';
+
+const arg = (k, d) => (process.argv.find((a) => a.startsWith('--' + k + '=')) || '').split('=')[1] || d;
+const ICI = new URL('.', import.meta.url).pathname;
+const FICHIER = arg('fichier', ICI + '../akteev.html');
+const EDITEUR = arg('editeur', ICI + '../index.html');
+const CAPTURES = process.argv.includes('--captures');
+const SORTIE = ICI + 'resultats/';
+mkdirSync(SORTIE, { recursive: true });
+
+const sansPasserelle = (s) => s.replace(/const PASSERELLE='[^']*';/, "const PASSERELLE='';");
+const source = sansPasserelle(readFileSync(FICHIER, 'utf8'));
+let editeur = ''; try { editeur = sansPasserelle(readFileSync(EDITEUR, 'utf8')); } catch (e) {}
+
+const res = []; // {nom, ok, detail}
+const verif = (nom, ok, detail = '') => { res.push({ nom, ok: !!ok, detail }); console.log((ok ? '  ✔ ' : '  ✘ ') + nom + (detail && !ok ? ' — ' + detail : '')); };
+
+const fb = fauxBaserow();
+const exterieur = []; // requêtes vers d'autres sites (Microsoft, CDN…)
+const erreursJS = [];
+const erreursConsole = [];
+
+const nav = await chromium.launch();
+const ctx = await nav.newContext({ viewport: { width: 1400, height: 900 }, locale: 'fr-FR', timezoneId: 'Europe/Paris' });
+await ctx.addInitScript(() => { try { localStorage.setItem('kte_baserow_jeton', 'TEST'); } catch (e) {} });
+await ctx.route('**/*', async (route) => {
+  const u = route.request().url();
+  if (u.startsWith('https://site.test/editeur/akteev.html')) return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: source });
+  if (/^https:\/\/site\.test\/editeur\/(index\.html)?(\?|$)/.test(u)) return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: editeur || '<p>éditeur absent</p>' });
+  if (u.startsWith('https://api.baserow.io/')) return fb.gerer(route);
+  if (u.startsWith('data:') || u.startsWith('blob:')) return route.continue();
+  exterieur.push({ methode: route.request().method(), url: u.slice(0, 200) });
+  return route.abort();
+});
+const page = await ctx.newPage();
+page.on('pageerror', (e) => erreursJS.push({ ecran: ecranCourant, msg: String(e.message || e).slice(0, 300) }));
+page.on('console', (m) => { if (m.type() === 'error') erreursConsole.push({ ecran: ecranCourant, msg: m.text().slice(0, 300) }); });
+page.on('dialog', (d) => d.dismiss()); // aucune confirmation n'est acceptée par le banc
+
+let ecranCourant = 'démarrage';
+const attendre = (ms) => page.waitForTimeout(ms);
+async function aller(hash) {
+  ecranCourant = hash;
+  const avant = erreursJS.length;
+  await page.evaluate((h) => { location.hash = h; }, hash);
+  // attendre la fin du chargement (plus de « Chargement… » dans la zone principale)
+  for (let k = 0; k < 60; k++) {
+    await attendre(150);
+    const enCours = await page.evaluate(() => !!document.querySelector('#main .charge') || /Chargement/.test(document.querySelector('#main')?.textContent?.slice(0, 80) || ''));
+    if (!enCours) break;
+  }
+  await attendre(250);
+  const main = await page.evaluate(() => document.querySelector('#main')?.innerText || '');
+  if (CAPTURES) await page.screenshot({ path: SORTIE + hash.replace(/[#/?=&]+/g, '_').replace(/^_+/, '') + '.png' });
+  return { main, nouvellesErreurs: erreursJS.slice(avant) };
+}
+const ecranOk = (nom, r, extra = true) => verif(nom, extra && !/Erreur de chargement/.test(r.main) && !r.nouvellesErreurs.length && r.main.trim().length > 0,
+  r.nouvellesErreurs.map((e) => e.msg).join(' | ') || (r.main.match(/Erreur de chargement[^\n]*/) || [''])[0] || (r.main.trim() ? '' : 'écran vide'));
+
+console.log('Akteev – banc de tests (' + FICHIER + ')');
+await page.goto('https://site.test/editeur/akteev.html#/accueil');
+await attendre(800);
+
+// 1. Tableau de bord
+console.log('\n1. Démarrage et tableau de bord');
+let r = await aller('#/accueil');
+ecranOk('Le tableau de bord s’affiche sans erreur', r);
+verif('Le menu est construit', await page.evaluate(() => document.querySelectorAll('#side a.it').length > 5));
+await attendre(2500); // annulation automatique des devis (2 écritures espacées de 1,5 s)
+const ecritDevis = (id) => fb.journal.filter((j) => j.nomTable === 'Devis' && j.id === id);
+const annule = fb.rows['1261170'].find((x) => x.id === CAS.devisEchuPetit);
+verif('Devis envoyé depuis 40 j sous 10 000 € HT : passé automatiquement à « Annulé » avec une ligne au commentaire',
+  annule.Statut?.value === 'Annulé' && /annulé automatiquement par Akteev/.test(annule['Commentaire interne'] || ''), JSON.stringify(ecritDevis(CAS.devisEchuPetit).map((j) => j.corps)));
+verif('… et « Validé le » réécrit (le contrôle de version reste ✔)', ecritDevis(CAS.devisEchuPetit).some((j) => j.corps && j.corps['Validé le']));
+verif('Devis de 10 000 € HT ou plus envoyé depuis 40 j : pas annulé (délai 8 semaines)', !ecritDevis(CAS.devisRecentGros).length);
+verif('Devis réactivé il y a 10 j : pas annulé', !ecritDevis(CAS.devisReactive).length);
+const autres = fb.journal.filter((j) => j.nomTable === 'Devis' && ![CAS.devisEchuPetit].includes(j.id));
+verif('Aucun autre devis modifié au démarrage', !autres.length, autres.map((j) => '#' + j.id).join(', '));
+
+// 2. Toutes les listes et toutes les fiches
+console.log('\n2. Listes et fiches de chaque module');
+const mods = await page.evaluate(() => Object.keys(MODS).filter((k) => peutVoir(k)).map((k) => ({ k, t: MODS[k].t, nom: MODS[k].nom })));
+for (const m of mods) {
+  if (!SCHEMA[m.t]) { verif(`${m.nom} : table présente dans le jeu de test`, false, 'table ' + m.t + ' absente de schema.json'); continue; }
+  r = await aller('#/' + m.k);
+  ecranOk(`${m.nom} : la liste s’affiche`, r);
+  r = await aller(`#/${m.k}/1`);
+  ecranOk(`${m.nom} : une fiche s’ouvre`, r);
+}
+
+// 3. Vues particulières
+console.log('\n3. Vues particulières');
+for (const [h, nom] of [['#/ddp', 'DDP en cours'], ['#/ncsynth', 'Synthèse des NC'], ['#/charges', 'Charges machines'], ['#/stats', 'Statistiques'],
+  ['#/finance', 'Analyse financière'], ['#/compta', 'Comptabilité'], ['#/affecter/1', 'Affecter les lignes d’une CF']]) {
+  r = await aller(h);
+  ecranOk(nom, r);
+}
+
+// 4. Règles métier d'affichage
+console.log('\n4. Règles métier');
+const tbl = async () => page.evaluate(() => [...document.querySelectorAll('#main table tbody tr')].map((tr) => tr.innerText).join('\n'));
+async function horsListe(k, champStatut, statutsCaches, champNum, libelle) {
+  await aller('#/' + k);
+  const t = MODS_T[k], L = fb.rows[t].filter((x) => statutsCaches.includes(x[champStatut]?.value));
+  const txt = await tbl();
+  const vus = L.filter((x) => new RegExp('\\b' + String(x[champNum]).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b').test(txt));
+  verif(libelle, L.length > 0 && vus.length === 0, L.length ? 'visibles : ' + vus.map((x) => x[champNum]).join(', ') : 'aucune ligne de test avec ces statuts');
+}
+const MODS_T = Object.fromEntries(mods.map((m) => [m.k, m.t]));
+await horsListe('devis', 'Statut', ['Accepté', 'Refusé', 'Annulé'], 'N° devis', 'Devis Accepté / Refusé / Annulé absents de la liste des devis');
+await horsListe('taches', 'Statut', ['Fait', 'Annulée'], 'Libellé', 'Tâches Fait / Annulée absentes de la liste des tâches');
+await horsListe('commandes', 'Statut', ['Livrée', 'Soldée', 'Annulée'], 'N° affaire', 'Commandes Livrée / Soldée / Annulée absentes de la liste');
+await horsListe('nc', 'Statut', ['Annulée'], 'N° NC', 'NC annulées (supprimées) absentes de la liste');
+
+// Changement de statut d'une tâche depuis la liste → PATCH avec l'id d'option + « Fait le »
+await aller('#/taches');
+const nAvant = fb.journal.length;
+const choix = await page.evaluate(() => {
+  const s = document.querySelector('#main select[data-st][data-k="taches"]'); if (!s) return null;
+  const o = [...s.options].find((x) => x.textContent === 'Fait'); if (!o) return null;
+  s.value = o.value; s.dispatchEvent(new Event('change')); return { id: +s.dataset.st, opt: +o.value };
+});
+await attendre(800);
+const patch = fb.journal.slice(nAvant).find((j) => j.methode === 'PATCH' && j.nomTable === 'Tâches commande');
+verif('Passer une tâche à « Fait » depuis la liste écrit le statut par son id d’option', choix && patch && patch.corps?.Statut === choix.opt, JSON.stringify(patch?.corps || choix));
+verif('… et remplit « Fait le »', patch && patch.corps && patch.corps['Fait le'], JSON.stringify(patch?.corps));
+verif('… et la tâche sort de la liste', choix && !(await tbl()).includes(fb.rows[MODS_T.taches].find((x) => x.id === choix.id)?.['Libellé'] + '\n'));
+
+// Ancien état enregistré incomplet (bug du 20/10/2026)
+await page.evaluate(() => localStorage.setItem('akteev_etat', JSON.stringify({ taches: { tri: 'Échéance' }, devis: {} })));
+await page.reload(); await attendre(800);
+r = await aller('#/taches'); ecranOk('Un état enregistré incomplet (ancienne version) ne casse pas la liste des tâches', r);
+r = await aller('#/devis'); ecranOk('… ni celle des devis', r);
+
+// 5. Contrôles globaux sur tout le parcours
+console.log('\n5. Contrôles sur tout le parcours');
+const suppr = fb.journal.filter((j) => /DELETE/.test(j.methode));
+verif('Aucune suppression de ligne Baserow', !suppr.length, suppr.map((j) => j.nomTable + ' #' + j.id).join(', '));
+const probs = fb.journal.filter((j) => j.probs?.length);
+verif('Toutes les écritures visent des champs et options qui existent', !probs.length, probs.map((j) => `${j.methode} ${j.nomTable}: ${j.probs.join('; ')}`).join(' | '));
+const mails = exterieur.filter((x) => /graph\.microsoft\.com/.test(x.url) && /\/send|sendMail/.test(x.url));
+verif('Aucun mail envoyé sans clic', !mails.length, mails.map((x) => x.url).join(', '));
+verif('Aucune erreur JavaScript non rattrapée', !erreursJS.length, erreursJS.map((e) => e.ecran + ' : ' + e.msg).join(' | '));
+
+await nav.close();
+
+// Rapport
+const ko = res.filter((x) => !x.ok);
+const ecritures = fb.journal.map((j) => `${j.methode} ${j.nomTable || j.url} ${j.id ? '#' + j.id : ''} ${JSON.stringify(j.corps).slice(0, 200)}`);
+const rapport = [`Akteev – banc de tests du ${new Date().toLocaleString('fr-FR')}`, `${res.length - ko.length}/${res.length} contrôles réussis`, '',
+  ...res.map((x) => (x.ok ? '✔ ' : '✘ ') + x.nom + (x.ok ? '' : ' — ' + x.detail)), '',
+  `Écritures envoyées au faux Baserow (${ecritures.length}) :`, ...ecritures, '',
+  `Requêtes vers l'extérieur bloquées (${exterieur.length}) :`, ...[...new Set(exterieur.map((x) => x.methode + ' ' + x.url.split('?')[0]))], '',
+  `Erreurs de la console (${erreursConsole.length}, pour information) :`, ...erreursConsole.map((e) => e.ecran + ' : ' + e.msg)].join('\n');
+writeFileSync(SORTIE + 'rapport.txt', rapport);
+console.log(`\n${res.length - ko.length}/${res.length} contrôles réussis — rapport : tests/resultats/rapport.txt`);
+process.exit(ko.length ? 1 : 0);

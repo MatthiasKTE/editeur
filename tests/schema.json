@@ -1,0 +1,4202 @@
+{
+"1261170": {
+"nom": "Devis",
+"champs": [
+{
+"id": 11560984,
+"name": "N° devis",
+"type": "text",
+"primary": true
+},
+{
+"id": 11560986,
+"name": "Commande",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1260240
+},
+{
+"id": 11560988,
+"name": "Client",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1260239
+},
+{
+"id": 11560990,
+"name": "Référent KTE",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1260243
+},
+{
+"id": 11560992,
+"name": "Date",
+"type": "date",
+"primary": false,
+"date_include_time": false
+},
+{
+"id": 11560993,
+"name": "Objet",
+"type": "text",
+"primary": false
+},
+{
+"id": 11560994,
+"name": "Délai",
+"type": "text",
+"primary": false
+},
+{
+"id": 11560995,
+"name": "Validité (jours)",
+"type": "number",
+"primary": false,
+"number_decimal_places": 0
+},
+{
+"id": 11560996,
+"name": "Conditions de règlement",
+"type": "long_text",
+"primary": false
+},
+{
+"id": 11560997,
+"name": "Statut",
+"type": "single_select",
+"primary": false,
+"select_options": [
+{
+"id": 8337960,
+"value": "Brouillon",
+"color": "light-gray"
+},
+{
+"id": 8337961,
+"value": "Validé",
+"color": "light-orange"
+},
+{
+"id": 8337962,
+"value": "Envoyé",
+"color": "dark-blue"
+},
+{
+"id": 8337963,
+"value": "Accepté",
+"color": "light-green"
+},
+{
+"id": 8337964,
+"value": "Refusé",
+"color": "light-red"
+},
+{
+"id": 8347579,
+"value": "Consultation SST",
+"color": "dark-cyan"
+},
+{
+"id": 9004656,
+"value": "Annulé",
+"color": "green"
+}
+]
+},
+{
+"id": 11560999,
+"name": "PDF",
+"type": "url",
+"primary": false
+},
+{
+"id": 11561000,
+"name": "Commentaire interne",
+"type": "long_text",
+"primary": false
+},
+{
+"id": 11561002,
+"name": "Lignes de devis",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1261171
+},
+{
+"id": 11561009,
+"name": "Total HT",
+"type": "rollup",
+"primary": false,
+"formula_type": "number"
+},
+{
+"id": 11561010,
+"name": "Total TTC",
+"type": "formula",
+"formula_type": "number",
+"primary": false
+},
+{
+"id": 11561052,
+"name": "Version",
+"type": "number",
+"primary": false,
+"number_decimal_places": 0
+},
+{
+"id": 11561053,
+"name": "Date de version",
+"type": "date",
+"primary": false,
+"date_include_time": false
+},
+{
+"id": 11561054,
+"name": "Validé le",
+"type": "date",
+"primary": false,
+"date_include_time": true
+},
+{
+"id": 11561055,
+"name": "Modifié le",
+"type": "last_modified",
+"primary": false
+},
+{
+"id": 11561057,
+"name": "Lignes modifiées le",
+"type": "rollup",
+"primary": false,
+"formula_type": "date"
+},
+{
+"id": 11561062,
+"name": "Contrôle version",
+"type": "formula",
+"formula_type": "text",
+"primary": false
+},
+{
+"id": 11562084,
+"name": "Modifier",
+"type": "formula",
+"formula_type": "button",
+"primary": false
+},
+{
+"id": 11564073,
+"name": "ARC",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1261374
+},
+{
+"id": 11569423,
+"name": "Date réception",
+"type": "date",
+"primary": false,
+"date_include_time": false
+},
+{
+"id": 11569424,
+"name": "Nb repères",
+"type": "number",
+"primary": false,
+"number_decimal_places": 0
+},
+{
+"id": 11569425,
+"name": "Nb pièces",
+"type": "number",
+"primary": false,
+"number_decimal_places": 0
+},
+{
+"id": 11569426,
+"name": "Dossier SharePoint",
+"type": "url",
+"primary": false
+},
+{
+"id": 11569427,
+"name": "Source",
+"type": "single_select",
+"primary": false,
+"select_options": [
+{
+"id": 8342120,
+"value": "KTE",
+"color": "blue"
+},
+{
+"id": 8342121,
+"value": "Axonaut",
+"color": "light-gray"
+}
+]
+},
+{
+"id": 11588726,
+"name": "Mail source",
+"type": "long_text",
+"primary": false
+},
+{
+"id": 11727760,
+"name": "Consultations SST",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1274941
+},
+{
+"id": 11727795,
+"name": "Réponses SST",
+"type": "formula",
+"formula_type": "text",
+"primary": false
+},
+{
+"id": 11878293,
+"name": "Commentaires",
+"type": "long_text",
+"primary": false
+}
+]
+},
+"1261171": {
+"nom": "Lignes de devis",
+"champs": [
+{
+"id": 11560985,
+"name": "Description",
+"type": "text",
+"primary": true
+},
+{
+"id": 11561001,
+"name": "Devis",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1261170
+},
+{
+"id": 11561003,
+"name": "Ordre",
+"type": "number",
+"primary": false,
+"number_decimal_places": 0
+},
+{
+"id": 11561004,
+"name": "Quantité",
+"type": "number",
+"primary": false,
+"number_decimal_places": 2
+},
+{
+"id": 11561005,
+"name": "Prix unitaire HT",
+"type": "number",
+"primary": false,
+"number_decimal_places": 2
+},
+{
+"id": 11561006,
+"name": "Rep",
+"type": "number",
+"primary": false,
+"number_decimal_places": 0
+},
+{
+"id": 11561007,
+"name": "Coût unitaire (interne)",
+"type": "number",
+"primary": false,
+"number_decimal_places": 2
+},
+{
+"id": 11561008,
+"name": "Montant HT",
+"type": "formula",
+"formula_type": "number",
+"primary": false
+},
+{
+"id": 11561056,
+"name": "Modifié le",
+"type": "last_modified",
+"primary": false
+},
+{
+"id": 11561064,
+"name": "N° du devis",
+"type": "formula",
+"formula_type": "text",
+"primary": false
+},
+{
+"id": 11561080,
+"name": "Vignette",
+"type": "file",
+"primary": false
+},
+{
+"id": 11565454,
+"name": "Précisions",
+"type": "long_text",
+"primary": false
+},
+{
+"id": 11773135,
+"name": "Vignette PDF",
+"type": "long_text",
+"primary": false
+},
+{
+"id": 12242974,
+"name": "Matière",
+"type": "text",
+"primary": false
+},
+{
+"id": 12242975,
+"name": "Dimensions",
+"type": "text",
+"primary": false
+},
+{
+"id": 12242977,
+"name": "Traitements",
+"type": "text",
+"primary": false
+},
+{
+"id": 12242978,
+"name": "Poids (kg)",
+"type": "number",
+"primary": false,
+"number_decimal_places": 3
+}
+]
+},
+"1260240": {
+"nom": "Commandes",
+"champs": [
+{
+"id": 11549422,
+"name": "N° affaire",
+"type": "text",
+"primary": true
+},
+{
+"id": 11549423,
+"name": "Date réception",
+"type": "text",
+"primary": false
+},
+{
+"id": 11549424,
+"name": "Client (code)",
+"type": "text",
+"primary": false
+},
+{
+"id": 11549425,
+"name": "Client",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1260239
+},
+{
+"id": 11549426,
+"name": "Référent KTE",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1260243
+},
+{
+"id": 11549427,
+"name": "Objet",
+"type": "text",
+"primary": false
+},
+{
+"id": 11549428,
+"name": "Nb repères",
+"type": "text",
+"primary": false
+},
+{
+"id": 11549429,
+"name": "Nb pièces",
+"type": "text",
+"primary": false
+},
+{
+"id": 11549430,
+"name": "Statut",
+"type": "single_select",
+"primary": false,
+"select_options": [
+{
+"id": 8323528,
+"value": "Reçu",
+"color": "darker-cyan"
+},
+{
+"id": 8323529,
+"value": "Consulté",
+"color": "light-cyan"
+},
+{
+"id": 8323530,
+"value": "Devisé",
+"color": "darker-green"
+},
+{
+"id": 8323531,
+"value": "Commandé",
+"color": "darker-brown"
+},
+{
+"id": 8323532,
+"value": "Perdu",
+"color": "dark-cyan"
+},
+{
+"id": 8342152,
+"value": "Livrée",
+"color": "green"
+},
+{
+"id": 8342153,
+"value": "Soldée",
+"color": "dark-green"
+},
+{
+"id": 8342154,
+"value": "Annulée",
+"color": "red"
+}
+]
+},
+{
+"id": 11549431,
+"name": "Date cde client",
+"type": "date",
+"primary": false,
+"date_include_time": false
+},
+{
+"id": 11549432,
+"name": "Date envoi devis",
+"type": "date",
+"primary": false,
+"date_include_time": false
+},
+{
+"id": 11549433,
+"name": "N° devis Axonaut",
+"type": "text",
+"primary": false
+},
+{
+"id": 11549434,
+"name": "Montant HT (€)",
+"type": "number",
+"primary": false,
+"number_decimal_places": 2
+},
+{
+"id": 11549435,
+"name": "Commentaire",
+"type": "text",
+"primary": false
+},
+{
+"id": 11549436,
+"name": "Dossier SharePoint",
+"type": "text",
+"primary": false
+},
+{
+"id": 11560633,
+"name": "N° Cde Client",
+"type": "text",
+"primary": false
+},
+{
+"id": 11560634,
+"name": "Date Livraison",
+"type": "date",
+"primary": false,
+"date_include_time": false
+},
+{
+"id": 11560639,
+"name": "PDF devis Axonaut",
+"type": "url",
+"primary": false
+},
+{
+"id": 11560987,
+"name": "Devis",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1261170
+},
+{
+"id": 11564071,
+"name": "ARC",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1261374
+},
+{
+"id": 11564171,
+"name": "BL",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1261382
+},
+{
+"id": 11569428,
+"name": "Délai",
+"type": "text",
+"primary": false
+},
+{
+"id": 11569429,
+"name": "Adresse de livraison",
+"type": "long_text",
+"primary": false
+},
+{
+"id": 11569430,
+"name": "Conditions de livraison",
+"type": "text",
+"primary": false
+},
+{
+"id": 11569431,
+"name": "Observations",
+"type": "long_text",
+"primary": false
+},
+{
+"id": 11569434,
+"name": "Tâches",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1261600
+},
+{
+"id": 11590470,
+"name": "Commandes fournisseurs",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1263348
+},
+{
+"id": 11612593,
+"name": "Synthèse commande",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1265322
+},
+{
+"id": 11612610,
+"name": "Synthèse version",
+"type": "number",
+"primary": false,
+"number_decimal_places": 0
+},
+{
+"id": 11612611,
+"name": "Synthèse PDF",
+"type": "url",
+"primary": false
+},
+{
+"id": 11612612,
+"name": "Synthèse Excel",
+"type": "url",
+"primary": false
+},
+{
+"id": 11612613,
+"name": "Synthèse le",
+"type": "date",
+"primary": false,
+"date_include_time": false
+},
+{
+"id": 11857730,
+"name": "Non-conformités",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1284881
+},
+{
+"id": 12273587,
+"name": "Factures fournisseurs",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1318208
+},
+{
+"id": 12733626,
+"name": "Ventilation factures fournisseurs",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1354497
+},
+{
+"id": 12733779,
+"name": "Achats facturés HT",
+"type": "formula",
+"formula_type": "number",
+"primary": false
+}
+]
+},
+"1261374": {
+"nom": "ARC",
+"champs": [
+{
+"id": 11564069,
+"name": "N° ARC",
+"type": "text",
+"primary": true
+},
+{
+"id": 11564070,
+"name": "Affaire",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1260240
+},
+{
+"id": 11564072,
+"name": "Devis",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1261170
+},
+{
+"id": 11564094,
+"name": "Client",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1260239
+},
+{
+"id": 11564097,
+"name": "Référent KTE",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1260243
+},
+{
+"id": 11564099,
+"name": "Date",
+"type": "date",
+"primary": false,
+"date_include_time": false
+},
+{
+"id": 11564105,
+"name": "N° commande client",
+"type": "text",
+"primary": false
+},
+{
+"id": 11564110,
+"name": "Date commande",
+"type": "date",
+"primary": false,
+"date_include_time": false
+},
+{
+"id": 11564114,
+"name": "Date de livraison",
+"type": "date",
+"primary": false,
+"date_include_time": false
+},
+{
+"id": 11564119,
+"name": "Délai",
+"type": "text",
+"primary": false
+},
+{
+"id": 11564122,
+"name": "Adresse de livraison",
+"type": "long_text",
+"primary": false
+},
+{
+"id": 11564123,
+"name": "Conditions de livraison",
+"type": "text",
+"primary": false
+},
+{
+"id": 11564124,
+"name": "Conditions de règlement",
+"type": "long_text",
+"primary": false
+},
+{
+"id": 11564125,
+"name": "Observations",
+"type": "long_text",
+"primary": false
+},
+{
+"id": 11564126,
+"name": "Statut",
+"type": "single_select",
+"primary": false,
+"select_options": [
+{
+"id": 8339583,
+"value": "Brouillon",
+"color": "light-gray"
+},
+{
+"id": 8339584,
+"value": "Validé",
+"color": "green"
+},
+{
+"id": 8339585,
+"value": "Envoyé",
+"color": "blue"
+}
+]
+},
+{
+"id": 11564127,
+"name": "PDF",
+"type": "url",
+"primary": false
+},
+{
+"id": 11564128,
+"name": "Version",
+"type": "number",
+"primary": false,
+"number_decimal_places": 0
+},
+{
+"id": 11564129,
+"name": "Date de version",
+"type": "date",
+"primary": false,
+"date_include_time": false
+},
+{
+"id": 11564130,
+"name": "Validé le",
+"type": "date",
+"primary": false,
+"date_include_time": true
+},
+{
+"id": 11564131,
+"name": "Modifié le",
+"type": "last_modified",
+"primary": false
+},
+{
+"id": 11564133,
+"name": "Lignes ARC",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1261373
+},
+{
+"id": 11564143,
+"name": "Total HT",
+"type": "rollup",
+"primary": false,
+"formula_type": "number"
+},
+{
+"id": 11564144,
+"name": "Total TTC",
+"type": "formula",
+"formula_type": "number",
+"primary": false
+},
+{
+"id": 11564145,
+"name": "Lignes modifiées le",
+"type": "rollup",
+"primary": false,
+"formula_type": "date"
+},
+{
+"id": 11564146,
+"name": "Contrôle version",
+"type": "formula",
+"formula_type": "text",
+"primary": false
+},
+{
+"id": 11564147,
+"name": "Modifier",
+"type": "formula",
+"formula_type": "button",
+"primary": false
+},
+{
+"id": 11564173,
+"name": "BL",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1261382
+},
+{
+"id": 11878294,
+"name": "Commentaires",
+"type": "long_text",
+"primary": false
+}
+]
+},
+"1261373": {
+"nom": "Lignes ARC",
+"champs": [
+{
+"id": 11564068,
+"name": "Description",
+"type": "text",
+"primary": true
+},
+{
+"id": 11564132,
+"name": "ARC",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1261374
+},
+{
+"id": 11564134,
+"name": "Ordre",
+"type": "number",
+"primary": false,
+"number_decimal_places": 0
+},
+{
+"id": 11564135,
+"name": "Quantité",
+"type": "number",
+"primary": false,
+"number_decimal_places": 2
+},
+{
+"id": 11564136,
+"name": "Prix unitaire HT",
+"type": "number",
+"primary": false,
+"number_decimal_places": 2
+},
+{
+"id": 11564137,
+"name": "Rep",
+"type": "number",
+"primary": false,
+"number_decimal_places": 0
+},
+{
+"id": 11564138,
+"name": "Montant HT",
+"type": "formula",
+"formula_type": "number",
+"primary": false
+},
+{
+"id": 11564139,
+"name": "Modifié le",
+"type": "last_modified",
+"primary": false
+},
+{
+"id": 11564140,
+"name": "N° ARC",
+"type": "formula",
+"formula_type": "text",
+"primary": false
+},
+{
+"id": 11564141,
+"name": "Vignette",
+"type": "file",
+"primary": false
+},
+{
+"id": 11565455,
+"name": "Précisions",
+"type": "long_text",
+"primary": false
+},
+{
+"id": 11773136,
+"name": "Vignette PDF",
+"type": "long_text",
+"primary": false
+}
+]
+},
+"1261382": {
+"nom": "BL",
+"champs": [
+{
+"id": 11564169,
+"name": "N° BL",
+"type": "text",
+"primary": true
+},
+{
+"id": 11564170,
+"name": "Affaire",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1260240
+},
+{
+"id": 11564172,
+"name": "ARC",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1261374
+},
+{
+"id": 11564174,
+"name": "Client",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1260239
+},
+{
+"id": 11564175,
+"name": "Référent KTE",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1260243
+},
+{
+"id": 11564176,
+"name": "Date",
+"type": "date",
+"primary": false,
+"date_include_time": false
+},
+{
+"id": 11564177,
+"name": "N° commande client",
+"type": "text",
+"primary": false
+},
+{
+"id": 11564178,
+"name": "Adresse de livraison",
+"type": "long_text",
+"primary": false
+},
+{
+"id": 11564179,
+"name": "Colis",
+"type": "number",
+"primary": false,
+"number_decimal_places": 0
+},
+{
+"id": 11564180,
+"name": "Poids (kg)",
+"type": "number",
+"primary": false,
+"number_decimal_places": 1
+},
+{
+"id": 11564182,
+"name": "Transporteur",
+"type": "text",
+"primary": false
+},
+{
+"id": 11564183,
+"name": "N° de suivi",
+"type": "text",
+"primary": false
+},
+{
+"id": 11564184,
+"name": "Observations",
+"type": "long_text",
+"primary": false
+},
+{
+"id": 11564185,
+"name": "Statut",
+"type": "single_select",
+"primary": false,
+"select_options": [
+{
+"id": 8339587,
+"value": "Brouillon",
+"color": "light-gray"
+},
+{
+"id": 8339588,
+"value": "Validé",
+"color": "green"
+},
+{
+"id": 8339589,
+"value": "Expédié",
+"color": "blue"
+}
+]
+},
+{
+"id": 11564186,
+"name": "PDF",
+"type": "url",
+"primary": false
+},
+{
+"id": 11564187,
+"name": "Version",
+"type": "number",
+"primary": false,
+"number_decimal_places": 0
+},
+{
+"id": 11564188,
+"name": "Date de version",
+"type": "date",
+"primary": false,
+"date_include_time": false
+},
+{
+"id": 11564189,
+"name": "Validé le",
+"type": "date",
+"primary": false,
+"date_include_time": true
+},
+{
+"id": 11564190,
+"name": "Modifié le",
+"type": "last_modified",
+"primary": false
+},
+{
+"id": 11564192,
+"name": "Lignes BL",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1261381
+},
+{
+"id": 11564202,
+"name": "Lignes modifiées le",
+"type": "rollup",
+"primary": false,
+"formula_type": "date"
+},
+{
+"id": 11564203,
+"name": "Contrôle version",
+"type": "formula",
+"formula_type": "text",
+"primary": false
+},
+{
+"id": 11564204,
+"name": "Modifier",
+"type": "formula",
+"formula_type": "button",
+"primary": false
+}
+]
+},
+"1261381": {
+"nom": "Lignes BL",
+"champs": [
+{
+"id": 11564168,
+"name": "Description",
+"type": "text",
+"primary": true
+},
+{
+"id": 11564191,
+"name": "BL",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1261382
+},
+{
+"id": 11564193,
+"name": "Ordre",
+"type": "number",
+"primary": false,
+"number_decimal_places": 0
+},
+{
+"id": 11564194,
+"name": "Rep",
+"type": "number",
+"primary": false,
+"number_decimal_places": 0
+},
+{
+"id": 11564195,
+"name": "Quantité commandée",
+"type": "number",
+"primary": false,
+"number_decimal_places": 2
+},
+{
+"id": 11564196,
+"name": "Déjà livré",
+"type": "number",
+"primary": false,
+"number_decimal_places": 2
+},
+{
+"id": 11564197,
+"name": "Quantité livrée",
+"type": "number",
+"primary": false,
+"number_decimal_places": 2
+},
+{
+"id": 11564198,
+"name": "Reste",
+"type": "formula",
+"formula_type": "number",
+"primary": false
+},
+{
+"id": 11564199,
+"name": "Modifié le",
+"type": "last_modified",
+"primary": false
+},
+{
+"id": 11564200,
+"name": "N° BL",
+"type": "formula",
+"formula_type": "text",
+"primary": false
+},
+{
+"id": 11564201,
+"name": "Vignette",
+"type": "file",
+"primary": false
+},
+{
+"id": 11565456,
+"name": "Précisions",
+"type": "long_text",
+"primary": false
+},
+{
+"id": 11773137,
+"name": "Vignette PDF",
+"type": "long_text",
+"primary": false
+}
+]
+},
+"1260239": {
+"nom": "Clients",
+"champs": [
+{
+"id": 11549408,
+"name": "Code",
+"type": "formula",
+"formula_type": "text",
+"primary": true
+},
+{
+"id": 11549409,
+"name": "Entreprise",
+"type": "text",
+"primary": false
+},
+{
+"id": 11549410,
+"name": "Code client",
+"type": "text",
+"primary": false
+},
+{
+"id": 11549411,
+"name": "Raison sociale (Axonaut)",
+"type": "text",
+"primary": false
+},
+{
+"id": 11549412,
+"name": "Adresse",
+"type": "text",
+"primary": false
+},
+{
+"id": 11549413,
+"name": "Code postal",
+"type": "text",
+"primary": false
+},
+{
+"id": 11549414,
+"name": "Ville",
+"type": "text",
+"primary": false
+},
+{
+"id": 11549415,
+"name": "Pays",
+"type": "text",
+"primary": false
+},
+{
+"id": 11549416,
+"name": "N° TVA",
+"type": "text",
+"primary": false
+},
+{
+"id": 11549417,
+"name": "SIREN",
+"type": "text",
+"primary": false
+},
+{
+"id": 11549418,
+"name": "ID Axonaut",
+"type": "text",
+"primary": false
+},
+{
+"id": 11549419,
+"name": "Notes",
+"type": "text",
+"primary": false
+},
+{
+"id": 11550098,
+"name": "Affaires",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1260240
+},
+{
+"id": 11560989,
+"name": "Devis",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1261170
+},
+{
+"id": 12549904,
+"name": "Contacts",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1339415
+}
+]
+},
+"1261600": {
+"nom": "Tâches commande",
+"champs": [
+{
+"id": 11569432,
+"name": "Libellé",
+"type": "text",
+"primary": true
+},
+{
+"id": 11569433,
+"name": "Commande",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1260240
+},
+{
+"id": 11569435,
+"name": "Type de tâche",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1261119
+},
+{
+"id": 11569436,
+"name": "Échéance",
+"type": "date",
+"primary": false,
+"date_include_time": false
+},
+{
+"id": 11569437,
+"name": "Fait",
+"type": "formula",
+"formula_type": "boolean",
+"primary": false
+},
+{
+"id": 11569438,
+"name": "Fait le",
+"type": "date",
+"primary": false,
+"date_include_time": false
+},
+{
+"id": 11569439,
+"name": "Notes",
+"type": "long_text",
+"primary": false
+},
+{
+"id": 11569440,
+"name": "État",
+"type": "formula",
+"formula_type": "text",
+"primary": false
+},
+{
+"id": 11569441,
+"name": "N° affaire",
+"type": "formula",
+"formula_type": "text",
+"primary": false
+},
+{
+"id": 11570001,
+"name": "Référent",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1260243
+},
+{
+"id": 11570029,
+"name": "Statut",
+"type": "single_select",
+"primary": false,
+"select_options": [
+{
+"id": 8342349,
+"value": "Non commencé",
+"color": "light-gray"
+},
+{
+"id": 8342350,
+"value": "En cours",
+"color": "blue"
+},
+{
+"id": 8342351,
+"value": "Attente retour client",
+"color": "orange"
+},
+{
+"id": 8342352,
+"value": "Attente matière",
+"color": "yellow"
+},
+{
+"id": 8342353,
+"value": "ARC SST reçu",
+"color": "light-blue"
+},
+{
+"id": 8342354,
+"value": "OK pour expé",
+"color": "light-green"
+},
+{
+"id": 8342355,
+"value": "Fait",
+"color": "green"
+},
+{
+"id": 8342356,
+"value": "Annulée",
+"color": "red"
+}
+]
+},
+{
+"id": 11612605,
+"name": "Synthèse commande",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1265322
+}
+]
+},
+"1265322": {
+"nom": "Synthèse commande",
+"champs": [
+{
+"id": 11612591,
+"name": "Libellé",
+"type": "text",
+"primary": true
+},
+{
+"id": 11612592,
+"name": "Affaire",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1260240
+},
+{
+"id": 11612594,
+"name": "Rep",
+"type": "text",
+"primary": false
+},
+{
+"id": 11612595,
+"name": "Désignation",
+"type": "text",
+"primary": false
+},
+{
+"id": 11612596,
+"name": "Précisions",
+"type": "text",
+"primary": false
+},
+{
+"id": 11612597,
+"name": "Quantité",
+"type": "number",
+"primary": false,
+"number_decimal_places": 0
+},
+{
+"id": 11612598,
+"name": "Étape",
+"type": "single_select",
+"primary": false,
+"select_options": [
+{
+"id": 8383214,
+"value": "Fraisage",
+"color": "light-blue"
+},
+{
+"id": 8383215,
+"value": "Fraisage Fil",
+"color": "light-blue"
+},
+{
+"id": 8383216,
+"value": "Tournage",
+"color": "light-blue"
+},
+{
+"id": 8383217,
+"value": "Rectification",
+"color": "light-blue"
+},
+{
+"id": 8383218,
+"value": "Traitement thermique",
+"color": "light-blue"
+},
+{
+"id": 8383219,
+"value": "Revêtement",
+"color": "light-blue"
+},
+{
+"id": 8383220,
+"value": "Traitement de surface",
+"color": "light-blue"
+},
+{
+"id": 8383221,
+"value": "Achat composant",
+"color": "light-blue"
+},
+{
+"id": 8383222,
+"value": "Achat matière",
+"color": "light-blue"
+},
+{
+"id": 8383223,
+"value": "Soudure",
+"color": "light-blue"
+},
+{
+"id": 8383224,
+"value": "Montage / contrôle",
+"color": "light-blue"
+},
+{
+"id": 8383225,
+"value": "Autre",
+"color": "light-blue"
+}
+]
+},
+{
+"id": 11612599,
+"name": "Intervenant",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1260241
+},
+{
+"id": 11612601,
+"name": "Qté attribuée",
+"type": "number",
+"primary": false,
+"number_decimal_places": 0
+},
+{
+"id": 11612602,
+"name": "Commande fournisseur",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1263348
+},
+{
+"id": 11612604,
+"name": "Tâche",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1261600
+},
+{
+"id": 11612606,
+"name": "Date prévue",
+"type": "date",
+"primary": false,
+"date_include_time": false
+},
+{
+"id": 11612607,
+"name": "Statut",
+"type": "single_select",
+"primary": false,
+"select_options": [
+{
+"id": 8383226,
+"value": "À attribuer",
+"color": "light-red"
+},
+{
+"id": 8383227,
+"value": "Commandé",
+"color": "light-orange"
+},
+{
+"id": 8383228,
+"value": "ARC reçu",
+"color": "light-blue"
+},
+{
+"id": 8383229,
+"value": "Livré / Fait",
+"color": "light-green"
+},
+{
+"id": 8383230,
+"value": "Contrôlé",
+"color": "green"
+},
+{
+"id": 8383231,
+"value": "Annulé",
+"color": "light-gray"
+}
+]
+},
+{
+"id": 11612608,
+"name": "Ordre",
+"type": "number",
+"primary": false,
+"number_decimal_places": 0
+},
+{
+"id": 11612609,
+"name": "Commentaire",
+"type": "long_text",
+"primary": false
+}
+]
+},
+"1284881": {
+"nom": "Non-conformités",
+"champs": [
+{
+"id": 11856360,
+"name": "N° NC",
+"type": "text",
+"primary": true
+},
+{
+"id": 11856361,
+"name": "Date de détection",
+"type": "date",
+"primary": false,
+"date_include_time": false
+},
+{
+"id": 11856362,
+"name": "Origine",
+"type": "single_select",
+"primary": false,
+"select_options": [
+{
+"id": 8611120,
+"value": "Client",
+"color": "red"
+},
+{
+"id": 8611121,
+"value": "Interne",
+"color": "orange"
+}
+]
+},
+{
+"id": 11856363,
+"name": "Secteur",
+"type": "single_select",
+"primary": false,
+"select_options": [
+{
+"id": 8611122,
+"value": "Fraisage",
+"color": "blue"
+},
+{
+"id": 8611123,
+"value": "Tournage",
+"color": "green"
+},
+{
+"id": 8611124,
+"value": "Fraisage fil",
+"color": "cyan"
+},
+{
+"id": 8611125,
+"value": "Montage",
+"color": "orange"
+},
+{
+"id": 8611126,
+"value": "Contrôle",
+"color": "yellow"
+},
+{
+"id": 8611127,
+"value": "Sous-traitance",
+"color": "red"
+},
+{
+"id": 8611128,
+"value": "Traitement de surface",
+"color": "brown"
+},
+{
+"id": 8611129,
+"value": "Fournisseur",
+"color": "purple"
+},
+{
+"id": 8611130,
+"value": "Bureau d'études",
+"color": "pink"
+},
+{
+"id": 8611131,
+"value": "Expédition",
+"color": "gray"
+}
+]
+},
+{
+"id": 11856364,
+"name": "Repère / pièce",
+"type": "text",
+"primary": false
+},
+{
+"id": 11856365,
+"name": "Quantité",
+"type": "number",
+"primary": false,
+"number_decimal_places": 0
+},
+{
+"id": 11856366,
+"name": "Description",
+"type": "long_text",
+"primary": false
+},
+{
+"id": 11856367,
+"name": "Décision",
+"type": "single_select",
+"primary": false,
+"select_options": [
+{
+"id": 8611132,
+"value": "Corriger",
+"color": "blue"
+},
+{
+"id": 8611133,
+"value": "Refaire",
+"color": "green"
+},
+{
+"id": 8611134,
+"value": "Acceptée par le client",
+"color": "cyan"
+}
+]
+},
+{
+"id": 11856368,
+"name": "Plan d'action",
+"type": "long_text",
+"primary": false
+},
+{
+"id": 11856369,
+"name": "Échéance",
+"type": "date",
+"primary": false,
+"date_include_time": false
+},
+{
+"id": 11856370,
+"name": "Coût direct",
+"type": "number",
+"primary": false,
+"number_decimal_places": 2
+},
+{
+"id": 11856371,
+"name": "Statut",
+"type": "single_select",
+"primary": false,
+"select_options": [
+{
+"id": 8611135,
+"value": "Ouverte",
+"color": "red"
+},
+{
+"id": 8611136,
+"value": "En cours",
+"color": "orange"
+},
+{
+"id": 8611137,
+"value": "Soldée",
+"color": "green"
+},
+{
+"id": 8611138,
+"value": "Annulée",
+"color": "gray"
+}
+]
+},
+{
+"id": 11856372,
+"name": "Soldée le",
+"type": "date",
+"primary": false,
+"date_include_time": false
+},
+{
+"id": 11856373,
+"name": "Pièces jointes",
+"type": "file",
+"primary": false
+},
+{
+"id": 11857729,
+"name": "Affaire",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1260240
+},
+{
+"id": 11857731,
+"name": "Fournisseur",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1260241
+},
+{
+"id": 11857733,
+"name": "Responsable",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1260243
+}
+]
+},
+"1263348": {
+"nom": "Commandes fournisseurs",
+"champs": [
+{
+"id": 11590459,
+"name": "N° CF",
+"type": "text",
+"primary": true
+},
+{
+"id": 11590466,
+"name": "Fournisseur",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1260241
+},
+{
+"id": 11590468,
+"name": "Affectation",
+"type": "single_select",
+"primary": false,
+"select_options": [
+{
+"id": 8360239,
+"value": "Affaire",
+"color": "blue"
+},
+{
+"id": 8360240,
+"value": "Stock",
+"color": "green"
+},
+{
+"id": 8614624,
+"value": "Maintenance",
+"color": "deep-dark-green"
+},
+{
+"id": 8654330,
+"value": "Investissement",
+"color": "light-purple"
+},
+{
+"id": 9140004,
+"value": "Consommables",
+"color": "dark-brown"
+}
+]
+},
+{
+"id": 11590469,
+"name": "Affaire",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1260240
+},
+{
+"id": 11590471,
+"name": "Date",
+"type": "date",
+"primary": false,
+"date_include_time": false
+},
+{
+"id": 11590472,
+"name": "Réf. devis fournisseur",
+"type": "text",
+"primary": false
+},
+{
+"id": 11590473,
+"name": "Date devis fournisseur",
+"type": "date",
+"primary": false,
+"date_include_time": false
+},
+{
+"id": 11590474,
+"name": "Délai",
+"type": "text",
+"primary": false
+},
+{
+"id": 11590475,
+"name": "Conditions de paiement",
+"type": "text",
+"primary": false
+},
+{
+"id": 11590476,
+"name": "Incoterm / transport",
+"type": "text",
+"primary": false
+},
+{
+"id": 11590477,
+"name": "Devise",
+"type": "single_select",
+"primary": false,
+"select_options": [
+{
+"id": 8360241,
+"value": "EUR",
+"color": "blue"
+},
+{
+"id": 8360242,
+"value": "USD",
+"color": "green"
+},
+{
+"id": 8360243,
+"value": "CNY",
+"color": "red"
+}
+]
+},
+{
+"id": 11590478,
+"name": "Adresse de livraison",
+"type": "long_text",
+"primary": false
+},
+{
+"id": 11590479,
+"name": "Observations",
+"type": "long_text",
+"primary": false
+},
+{
+"id": 11590480,
+"name": "Statut",
+"type": "single_select",
+"primary": false,
+"select_options": [
+{
+"id": 8360244,
+"value": "Brouillon",
+"color": "light-gray"
+},
+{
+"id": 8360245,
+"value": "Validée",
+"color": "light-orange"
+},
+{
+"id": 8360246,
+"value": "Envoyée",
+"color": "light-blue"
+},
+{
+"id": 8360247,
+"value": "ARC reçu",
+"color": "light-green"
+},
+{
+"id": 8360248,
+"value": "Livrée",
+"color": "green"
+},
+{
+"id": 8360249,
+"value": "Annulée",
+"color": "red"
+}
+]
+},
+{
+"id": 11590481,
+"name": "PDF",
+"type": "url",
+"primary": false
+},
+{
+"id": 11590482,
+"name": "Devis fournisseur (PDF)",
+"type": "url",
+"primary": false
+},
+{
+"id": 11590483,
+"name": "Commentaire interne",
+"type": "long_text",
+"primary": false
+},
+{
+"id": 11590490,
+"name": "Lignes",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1263349
+},
+{
+"id": 11590492,
+"name": "Total",
+"type": "formula",
+"formula_type": "number",
+"primary": false
+},
+{
+"id": 11590804,
+"name": "Demandeur",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1260243
+},
+{
+"id": 11590806,
+"name": "Devis fournisseur (fichier)",
+"type": "file",
+"primary": false
+},
+{
+"id": 11590807,
+"name": "Affaire en cours",
+"type": "single_select",
+"primary": false,
+"select_options": [
+{
+"id": 990000,
+"value": "STOCK – pas d'affaire",
+"color": "light-blue"
+},
+{
+"id": 990001,
+"value": "D26T001 – Client Test A – pièce fictive",
+"color": "light-blue"
+},
+{
+"id": 990002,
+"value": "D26T002 – Client Test B – pièce fictive",
+"color": "light-blue"
+}
+]
+},
+{
+"id": 11612603,
+"name": "Synthèse commande",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1265322
+},
+{
+"id": 12273589,
+"name": "Factures fournisseurs",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1318208
+},
+{
+"id": 12733628,
+"name": "Ventilation factures fournisseurs",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1354497
+}
+]
+},
+"1263349": {
+"nom": "Lignes commande fournisseur",
+"champs": [
+{
+"id": 11590463,
+"name": "Description",
+"type": "text",
+"primary": true
+},
+{
+"id": 11590484,
+"name": "Précisions",
+"type": "long_text",
+"primary": false
+},
+{
+"id": 11590485,
+"name": "Réf. fournisseur",
+"type": "text",
+"primary": false
+},
+{
+"id": 11590486,
+"name": "Ordre",
+"type": "number",
+"primary": false,
+"number_decimal_places": 0
+},
+{
+"id": 11590487,
+"name": "Quantité",
+"type": "number",
+"primary": false,
+"number_decimal_places": 2
+},
+{
+"id": 11590488,
+"name": "Prix unitaire",
+"type": "number",
+"primary": false,
+"number_decimal_places": 2
+},
+{
+"id": 11590489,
+"name": "Commande",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1263348
+},
+{
+"id": 11590491,
+"name": "Montant",
+"type": "formula",
+"formula_type": "number",
+"primary": false
+}
+]
+},
+"1274941": {
+"nom": "Consultations SST",
+"champs": [
+{
+"id": 11727758,
+"name": "Réf",
+"type": "text",
+"primary": true
+},
+{
+"id": 11727759,
+"name": "Devis",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1261170
+},
+{
+"id": 11727761,
+"name": "Fournisseur",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1260241
+},
+{
+"id": 11727763,
+"name": "Envoyée le",
+"type": "date",
+"primary": false,
+"date_include_time": true
+},
+{
+"id": 11727764,
+"name": "Boîte",
+"type": "single_select",
+"primary": false,
+"select_options": [
+{
+"id": 8487492,
+"value": "utilisateur@",
+"color": "light-blue"
+},
+{
+"id": 8487493,
+"value": "kte@",
+"color": "light-green"
+}
+]
+},
+{
+"id": 11727765,
+"name": "Réponse",
+"type": "single_select",
+"primary": false,
+"select_options": [
+{
+"id": 8487494,
+"value": "En attente",
+"color": "light-yellow"
+},
+{
+"id": 8487495,
+"value": "Offre reçue",
+"color": "green"
+},
+{
+"id": 8487496,
+"value": "Refus",
+"color": "red"
+},
+{
+"id": 8487497,
+"value": "Question",
+"color": "light-orange"
+},
+{
+"id": 8487498,
+"value": "Annulée",
+"color": "light-gray"
+}
+]
+},
+{
+"id": 11727766,
+"name": "Réponse le",
+"type": "date",
+"primary": false,
+"date_include_time": true
+},
+{
+"id": 11727767,
+"name": "Montant",
+"type": "number",
+"primary": false,
+"number_decimal_places": 2
+},
+{
+"id": 11727768,
+"name": "Devise",
+"type": "text",
+"primary": false
+},
+{
+"id": 11727769,
+"name": "Délai",
+"type": "text",
+"primary": false
+},
+{
+"id": 11727770,
+"name": "Archivage",
+"type": "single_select",
+"primary": false,
+"select_options": [
+{
+"id": 8487499,
+"value": "À archiver",
+"color": "light-yellow"
+},
+{
+"id": 8487500,
+"value": "Archivé",
+"color": "green"
+},
+{
+"id": 8487501,
+"value": "À faire à la main",
+"color": "light-red"
+},
+{
+"id": 8487502,
+"value": "Rien à archiver",
+"color": "light-gray"
+}
+]
+},
+{
+"id": 11727771,
+"name": "Fichiers archivés",
+"type": "long_text",
+"primary": false
+},
+{
+"id": 11727772,
+"name": "Dossier réponses",
+"type": "url",
+"primary": false
+},
+{
+"id": 11727773,
+"name": "Dernière relance",
+"type": "date",
+"primary": false,
+"date_include_time": true
+},
+{
+"id": 11727774,
+"name": "Nb relances",
+"type": "number",
+"primary": false,
+"number_decimal_places": 0
+},
+{
+"id": 11727775,
+"name": "Mail consultation",
+"type": "text",
+"primary": false
+},
+{
+"id": 11727776,
+"name": "Mail réponse",
+"type": "text",
+"primary": false
+},
+{
+"id": 11727777,
+"name": "Commentaire",
+"type": "long_text",
+"primary": false
+},
+{
+"id": 11727778,
+"name": "Mis à jour le",
+"type": "last_modified",
+"primary": false
+}
+]
+},
+"1260241": {
+"nom": "Fournisseurs",
+"champs": [
+{
+"id": 11549442,
+"name": "Nom",
+"type": "text",
+"primary": true
+},
+{
+"id": 11549443,
+"name": "Type",
+"type": "text",
+"primary": false
+},
+{
+"id": 11549444,
+"name": "Contact",
+"type": "text",
+"primary": false
+},
+{
+"id": 11549445,
+"name": "E-mail",
+"type": "text",
+"primary": false
+},
+{
+"id": 11549446,
+"name": "Copie",
+"type": "text",
+"primary": false
+},
+{
+"id": 11549447,
+"name": "Langue",
+"type": "text",
+"primary": false
+},
+{
+"id": 11549448,
+"name": "Pays",
+"type": "text",
+"primary": false
+},
+{
+"id": 11590454,
+"name": "Adresse",
+"type": "long_text",
+"primary": false
+},
+{
+"id": 11590455,
+"name": "N° TVA",
+"type": "text",
+"primary": false
+},
+{
+"id": 11590456,
+"name": "Conditions de paiement",
+"type": "text",
+"primary": false
+},
+{
+"id": 11590457,
+"name": "Devise",
+"type": "text",
+"primary": false
+},
+{
+"id": 11590458,
+"name": "Incoterm",
+"type": "text",
+"primary": false
+},
+{
+"id": 11590467,
+"name": "Commandes fournisseurs",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1263348
+},
+{
+"id": 11590803,
+"name": "Délai de paiement négocié",
+"type": "text",
+"primary": false
+},
+{
+"id": 11612600,
+"name": "Synthèse commande",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1265322
+},
+{
+"id": 11727762,
+"name": "Consultations SST",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1274941
+},
+{
+"id": 11857732,
+"name": "Non-conformités",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1284881
+},
+{
+"id": 12273585,
+"name": "Factures fournisseurs",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1318208
+}
+]
+},
+"1260243": {
+"nom": "Référents",
+"champs": [
+{
+"id": 11549453,
+"name": "Nom",
+"type": "text",
+"primary": true
+},
+{
+"id": 11549454,
+"name": "E-mail",
+"type": "text",
+"primary": false
+},
+{
+"id": 11550099,
+"name": "Affaires",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1260240
+},
+{
+"id": 11560991,
+"name": "Devis",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1261170
+},
+{
+"id": 11569998,
+"name": "Référent d'affaire",
+"type": "boolean",
+"primary": false
+},
+{
+"id": 11570002,
+"name": "Tâches",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1261600
+},
+{
+"id": 11590799,
+"name": "Nom complet",
+"type": "text",
+"primary": false
+},
+{
+"id": 11590800,
+"name": "Téléphone",
+"type": "text",
+"primary": false
+},
+{
+"id": 11590801,
+"name": "Fonction",
+"type": "text",
+"primary": false
+},
+{
+"id": 11590802,
+"name": "Passe des commandes",
+"type": "boolean",
+"primary": false
+},
+{
+"id": 11590805,
+"name": "Commandes fournisseurs",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1263348
+},
+{
+"id": 11857734,
+"name": "Non-conformités",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1284881
+}
+]
+},
+"1261119": {
+"nom": "Tâches",
+"champs": [
+{
+"id": 11560558,
+"name": "Nom",
+"type": "text",
+"primary": true
+},
+{
+"id": 11560559,
+"name": "Notes",
+"type": "long_text",
+"primary": false
+},
+{
+"id": 11560560,
+"name": "Actif",
+"type": "boolean",
+"primary": false
+},
+{
+"id": 11569999,
+"name": "Référent par défaut",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1260243
+},
+{
+"id": 11570000,
+"name": "Ordre",
+"type": "number",
+"primary": false,
+"number_decimal_places": 0
+}
+]
+},
+"1315880": {
+"nom": "Améliorations Akteev",
+"champs": [
+{
+"id": 12247699,
+"name": "Titre",
+"type": "text",
+"primary": true
+},
+{
+"id": 12247700,
+"name": "Description",
+"type": "long_text",
+"primary": false
+},
+{
+"id": 12247701,
+"name": "Partie d'Akteev",
+"type": "single_select",
+"primary": false,
+"select_options": [
+{
+"id": 9007287,
+"value": "DDP / consultations SST",
+"color": "dark-pink"
+},
+{
+"id": 9007288,
+"value": "Commandes",
+"color": "orange"
+},
+{
+"id": 9007289,
+"value": "Fournisseurs",
+"color": "purple"
+},
+{
+"id": 9007290,
+"value": "Clients",
+"color": "muted-cyan"
+},
+{
+"id": 9007291,
+"value": "Synthèse pièces",
+"color": "deep-dark-orange"
+},
+{
+"id": 9007292,
+"value": "Factures / Axonaut",
+"color": "dark-cyan"
+},
+{
+"id": 9007293,
+"value": "Non-conformités",
+"color": "dark-green"
+},
+{
+"id": 9007294,
+"value": "Devis",
+"color": "muted-red"
+},
+{
+"id": 9007295,
+"value": "Interface générale",
+"color": "light-cyan"
+},
+{
+"id": 9007296,
+"value": "Autre",
+"color": "darker-blue"
+},
+{
+"id": 9007297,
+"value": "Fiches atelier / RC",
+"color": "light-yellow"
+},
+{
+"id": 9007298,
+"value": "Statistiques",
+"color": "muted-purple"
+},
+{
+"id": 9007299,
+"value": "ARC / BL",
+"color": "dark-red"
+},
+{
+"id": 9007300,
+"value": "Droits et utilisateurs",
+"color": "brown"
+},
+{
+"id": 9007301,
+"value": "Tâches",
+"color": "yellow"
+},
+{
+"id": 9007302,
+"value": "Commandes fournisseurs",
+"color": "green"
+}
+]
+},
+{
+"id": 12247702,
+"name": "Priorité",
+"type": "single_select",
+"primary": false,
+"select_options": [
+{
+"id": 9007303,
+"value": "Moyenne",
+"color": "darker-red"
+},
+{
+"id": 9007304,
+"value": "Basse",
+"color": "dark-purple"
+},
+{
+"id": 9007305,
+"value": "Haute",
+"color": "light-orange"
+}
+]
+},
+{
+"id": 12247703,
+"name": "Statut",
+"type": "single_select",
+"primary": false,
+"select_options": [
+{
+"id": 9007308,
+"value": "Reportée",
+"color": "deep-dark-green"
+},
+{
+"id": 9007309,
+"value": "Nouvelle",
+"color": "light-green"
+},
+{
+"id": 9007310,
+"value": "À discuter",
+"color": "darker-pink"
+},
+{
+"id": 9007311,
+"value": "En cours",
+"color": "light-brown"
+},
+{
+"id": 9007312,
+"value": "Faite",
+"color": "light-red"
+},
+{
+"id": 9007313,
+"value": "Retenue",
+"color": "dark-green"
+},
+{
+"id": 9007314,
+"value": "Refusée",
+"color": "dark-blue"
+}
+]
+},
+{
+"id": 12247704,
+"name": "Proposée le",
+"type": "date",
+"primary": false,
+"date_include_time": false
+},
+{
+"id": 12247705,
+"name": "Décision",
+"type": "long_text",
+"primary": false
+},
+{
+"id": 12247706,
+"name": "Décidée le",
+"type": "date",
+"primary": false,
+"date_include_time": false
+},
+{
+"id": 12247752,
+"name": "Proposée par",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1260243
+},
+{
+"id": 12248072,
+"name": "Lue par",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1260243
+}
+]
+},
+"1315898": {
+"nom": "Réunions Akteev",
+"champs": [
+{
+"id": 12248114,
+"name": "Réunion",
+"type": "text",
+"primary": true
+},
+{
+"id": 12248115,
+"name": "Date",
+"type": "date",
+"primary": false,
+"date_include_time": false
+},
+{
+"id": 12248116,
+"name": "Notes",
+"type": "long_text",
+"primary": false
+}
+]
+},
+"1317249": {
+"nom": "Dépôts",
+"champs": [
+{
+"id": 12263371,
+"name": "Objet",
+"type": "text",
+"primary": true
+},
+{
+"id": 12263372,
+"name": "Type",
+"type": "single_select",
+"primary": false,
+"select_options": [
+{
+"id": 9021945,
+"value": "Autre",
+"color": "light-orange"
+},
+{
+"id": 9021946,
+"value": "DDP client",
+"color": "light-red"
+},
+{
+"id": 9021947,
+"value": "Offre fournisseur",
+"color": "darker-green"
+},
+{
+"id": 9021948,
+"value": "Commande client",
+"color": "muted-purple"
+}
+]
+},
+{
+"id": 12263373,
+"name": "Statut",
+"type": "single_select",
+"primary": false,
+"select_options": [
+{
+"id": 9021949,
+"value": "En cours",
+"color": "dark-orange"
+},
+{
+"id": 9021950,
+"value": "Ignoré",
+"color": "muted-yellow"
+},
+{
+"id": 9021951,
+"value": "Traité",
+"color": "darker-orange"
+},
+{
+"id": 9021952,
+"value": "À lancer",
+"color": "cyan"
+},
+{
+"id": 9021953,
+"value": "À traiter",
+"color": "brown"
+}
+]
+},
+{
+"id": 12263374,
+"name": "Reçu le",
+"type": "date",
+"primary": false,
+"date_include_time": true
+},
+{
+"id": 12263375,
+"name": "Expéditeur",
+"type": "text",
+"primary": false
+},
+{
+"id": 12263376,
+"name": "Boîte",
+"type": "text",
+"primary": false
+},
+{
+"id": 12263377,
+"name": "Message-ID",
+"type": "text",
+"primary": false
+},
+{
+"id": 12263378,
+"name": "Client / fournisseur",
+"type": "text",
+"primary": false
+},
+{
+"id": 12263379,
+"name": "Devis cité",
+"type": "text",
+"primary": false
+},
+{
+"id": 12263380,
+"name": "Proposition",
+"type": "text",
+"primary": false
+},
+{
+"id": 12263381,
+"name": "Indices",
+"type": "text",
+"primary": false
+},
+{
+"id": 12263382,
+"name": "Lien Outlook",
+"type": "text",
+"primary": false
+},
+{
+"id": 12263383,
+"name": "Traité le",
+"type": "text",
+"primary": false
+},
+{
+"id": 12263384,
+"name": "Commentaire",
+"type": "text",
+"primary": false
+},
+{
+"id": 12263795,
+"name": "À traiter par",
+"type": "text",
+"primary": false
+},
+{
+"id": 12265097,
+"name": "Fichier déposé",
+"type": "url",
+"primary": false
+}
+]
+},
+"1322161": {
+"nom": "Demandes Claude",
+"champs": [
+{
+"id": 12326213,
+"name": "Demande",
+"type": "text",
+"primary": true
+},
+{
+"id": 12326214,
+"name": "Type",
+"type": "single_select",
+"primary": false,
+"select_options": [
+{
+"id": 9083180,
+"value": "Commande fournisseur",
+"color": "blue"
+},
+{
+"id": 9083181,
+"value": "Document à rédiger",
+"color": "green"
+},
+{
+"id": 9083182,
+"value": "DDP / chiffrage",
+"color": "orange"
+},
+{
+"id": 9083183,
+"value": "Commande client",
+"color": "dark-blue"
+},
+{
+"id": 9083184,
+"value": "Fiches atelier / RC",
+"color": "yellow"
+},
+{
+"id": 9083185,
+"value": "Question",
+"color": "light-gray"
+},
+{
+"id": 9083186,
+"value": "Autre",
+"color": "gray"
+}
+]
+},
+{
+"id": 12326215,
+"name": "Statut",
+"type": "single_select",
+"primary": false,
+"select_options": [
+{
+"id": 9083187,
+"value": "Nouvelle",
+"color": "blue"
+},
+{
+"id": 9083188,
+"value": "En cours",
+"color": "yellow"
+},
+{
+"id": 9083189,
+"value": "Question",
+"color": "orange"
+},
+{
+"id": 9083190,
+"value": "Terminée",
+"color": "green"
+},
+{
+"id": 9083191,
+"value": "Annulée",
+"color": "light-gray"
+}
+]
+},
+{
+"id": 12326216,
+"name": "Priorité",
+"type": "single_select",
+"primary": false,
+"select_options": [
+{
+"id": 9083192,
+"value": "Normale",
+"color": "light-blue"
+},
+{
+"id": 9083193,
+"value": "Urgente",
+"color": "red"
+}
+]
+},
+{
+"id": 12326217,
+"name": "Demandeur",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1260243
+},
+{
+"id": 12326218,
+"name": "Description",
+"type": "long_text",
+"primary": false
+},
+{
+"id": 12326219,
+"name": "Affaire",
+"type": "text",
+"primary": false
+},
+{
+"id": 12326220,
+"name": "Fichiers",
+"type": "url",
+"primary": false
+},
+{
+"id": 12326221,
+"name": "Créée le",
+"type": "date",
+"primary": false,
+"date_include_time": true
+},
+{
+"id": 12326222,
+"name": "Question de Claude",
+"type": "long_text",
+"primary": false
+},
+{
+"id": 12326223,
+"name": "Réponse du demandeur",
+"type": "long_text",
+"primary": false
+},
+{
+"id": 12326224,
+"name": "Réponse de Claude",
+"type": "long_text",
+"primary": false
+},
+{
+"id": 12326225,
+"name": "Résultat",
+"type": "url",
+"primary": false
+},
+{
+"id": 12326226,
+"name": "Traitée le",
+"type": "date",
+"primary": false,
+"date_include_time": true
+},
+{
+"id": 12326227,
+"name": "Retour du demandeur",
+"type": "long_text",
+"primary": false
+},
+{
+"id": 12326228,
+"name": "Journal",
+"type": "long_text",
+"primary": false
+}
+]
+},
+"1322162": {
+"nom": "Règles apprises",
+"champs": [
+{
+"id": 12326229,
+"name": "Règle",
+"type": "text",
+"primary": true
+},
+{
+"id": 12326230,
+"name": "Domaine",
+"type": "single_select",
+"primary": false,
+"select_options": [
+{
+"id": 9083195,
+"value": "Commandes fournisseurs",
+"color": "blue"
+},
+{
+"id": 9083196,
+"value": "Chiffrage / DDP",
+"color": "orange"
+},
+{
+"id": 9083197,
+"value": "Documents",
+"color": "green"
+},
+{
+"id": 9083198,
+"value": "Commandes client",
+"color": "dark-blue"
+},
+{
+"id": 9083199,
+"value": "Atelier",
+"color": "yellow"
+},
+{
+"id": 9083200,
+"value": "Mails",
+"color": "light-blue"
+},
+{
+"id": 9083201,
+"value": "Général",
+"color": "gray"
+}
+]
+},
+{
+"id": 12326231,
+"name": "Statut",
+"type": "single_select",
+"primary": false,
+"select_options": [
+{
+"id": 9083202,
+"value": "Proposée",
+"color": "orange"
+},
+{
+"id": 9083203,
+"value": "Validée",
+"color": "green"
+},
+{
+"id": 9083204,
+"value": "Refusée",
+"color": "light-gray"
+},
+{
+"id": 9083205,
+"value": "Intégrée à la compétence",
+"color": "dark-green"
+}
+]
+},
+{
+"id": 12326232,
+"name": "Détail",
+"type": "long_text",
+"primary": false
+},
+{
+"id": 12326233,
+"name": "Exemple",
+"type": "long_text",
+"primary": false
+},
+{
+"id": 12326234,
+"name": "Source",
+"type": "text",
+"primary": false
+},
+{
+"id": 12326235,
+"name": "Proposée par",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1260243
+},
+{
+"id": 12326236,
+"name": "Proposée le",
+"type": "date",
+"primary": false,
+"date_include_time": false
+},
+{
+"id": 12326237,
+"name": "Validée le",
+"type": "date",
+"primary": false,
+"date_include_time": false
+},
+{
+"id": 12326238,
+"name": "Compétence",
+"type": "text",
+"primary": false
+},
+{
+"id": 12326239,
+"name": "Commentaire",
+"type": "long_text",
+"primary": false
+}
+]
+},
+"1318208": {
+"nom": "Factures fournisseurs",
+"champs": [
+{
+"id": 12273559,
+"name": "N° facture",
+"type": "text",
+"primary": true
+},
+{
+"id": 12273560,
+"name": "Fournisseur lu",
+"type": "text",
+"primary": false
+},
+{
+"id": 12273561,
+"name": "Date facture",
+"type": "date",
+"primary": false,
+"date_include_time": false
+},
+{
+"id": 12273562,
+"name": "Échéance",
+"type": "date",
+"primary": false,
+"date_include_time": false
+},
+{
+"id": 12273563,
+"name": "Échéance calculée",
+"type": "boolean",
+"primary": false
+},
+{
+"id": 12273564,
+"name": "Montant HT",
+"type": "number",
+"primary": false,
+"number_decimal_places": 2
+},
+{
+"id": 12273565,
+"name": "TVA",
+"type": "number",
+"primary": false,
+"number_decimal_places": 2
+},
+{
+"id": 12273566,
+"name": "Montant TTC",
+"type": "number",
+"primary": false,
+"number_decimal_places": 2
+},
+{
+"id": 12273567,
+"name": "Devise",
+"type": "single_select",
+"primary": false,
+"select_options": [
+{
+"id": 9028585,
+"value": "EUR",
+"color": "blue"
+},
+{
+"id": 9028586,
+"value": "USD",
+"color": "green"
+},
+{
+"id": 9028587,
+"value": "CNY",
+"color": "cyan"
+}
+]
+},
+{
+"id": 12273568,
+"name": "N° affaire",
+"type": "text",
+"primary": false
+},
+{
+"id": 12273569,
+"name": "Montant CF HT",
+"type": "number",
+"primary": false,
+"number_decimal_places": 2
+},
+{
+"id": 12273570,
+"name": "Écart HT",
+"type": "number",
+"primary": false,
+"number_decimal_places": 2
+},
+{
+"id": 12273571,
+"name": "Rapprochement",
+"type": "single_select",
+"primary": false,
+"select_options": [
+{
+"id": 9028588,
+"value": "Conforme",
+"color": "blue"
+},
+{
+"id": 9028589,
+"value": "Partielle",
+"color": "green"
+},
+{
+"id": 9028590,
+"value": "Écart",
+"color": "cyan"
+},
+{
+"id": 9028591,
+"value": "Sans commande",
+"color": "orange"
+},
+{
+"id": 9028592,
+"value": "CF introuvable",
+"color": "yellow"
+},
+{
+"id": 9028593,
+"value": "À vérifier",
+"color": "red"
+}
+]
+},
+{
+"id": 12273572,
+"name": "Écart accepté",
+"type": "boolean",
+"primary": false
+},
+{
+"id": 12273573,
+"name": "Commentaire",
+"type": "long_text",
+"primary": false
+},
+{
+"id": 12273574,
+"name": "Source",
+"type": "multiple_select",
+"primary": false,
+"select_options": [
+{
+"id": 9028594,
+"value": "Mail",
+"color": "blue"
+},
+{
+"id": 9028595,
+"value": "Axonaut",
+"color": "green"
+},
+{
+"id": 9028596,
+"value": "Bureau",
+"color": "cyan"
+}
+]
+},
+{
+"id": 12273575,
+"name": "Boîte mail",
+"type": "text",
+"primary": false
+},
+{
+"id": 12273576,
+"name": "PDF",
+"type": "file",
+"primary": false
+},
+{
+"id": 12273577,
+"name": "Chemin fichier",
+"type": "text",
+"primary": false
+},
+{
+"id": 12273578,
+"name": "Statut paiement",
+"type": "single_select",
+"primary": false,
+"select_options": [
+{
+"id": 9028597,
+"value": "À payer",
+"color": "blue"
+},
+{
+"id": 9028598,
+"value": "Payée",
+"color": "green"
+},
+{
+"id": 9028599,
+"value": "Litige",
+"color": "cyan"
+}
+]
+},
+{
+"id": 12273579,
+"name": "ID Axonaut",
+"type": "text",
+"primary": false
+},
+{
+"id": 12273580,
+"name": "Saisie Axonaut",
+"type": "single_select",
+"primary": false,
+"select_options": [
+{
+"id": 9028600,
+"value": "Déjà présente",
+"color": "blue"
+},
+{
+"id": 9028601,
+"value": "Créée",
+"color": "green"
+},
+{
+"id": 9028602,
+"value": "À créer",
+"color": "cyan"
+},
+{
+"id": 9028603,
+"value": "Erreur",
+"color": "orange"
+}
+]
+},
+{
+"id": 12273581,
+"name": "Détail lignes",
+"type": "long_text",
+"primary": false
+},
+{
+"id": 12273582,
+"name": "Reçue le",
+"type": "date",
+"primary": false,
+"date_include_time": false
+},
+{
+"id": 12273583,
+"name": "Clé",
+"type": "text",
+"primary": false
+},
+{
+"id": 12273584,
+"name": "Fournisseur",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1260241
+},
+{
+"id": 12273586,
+"name": "Affaire",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1260240
+},
+{
+"id": 12273588,
+"name": "CF",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1263348
+},
+{
+"id": 12733623,
+"name": "Ventilation factures fournisseurs",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1354497
+},
+{
+"id": 12825600,
+"name": "Payée le",
+"type": "date",
+"primary": false,
+"date_include_time": false
+}
+]
+},
+"1318141": {
+"nom": "Planning machines",
+"champs": [
+{
+"id": 12272438,
+"name": "Libellé",
+"type": "text",
+"primary": true
+},
+{
+"id": 12272439,
+"name": "Affaire",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1260240
+},
+{
+"id": 12272440,
+"name": "Machine",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1318139
+},
+{
+"id": 12272441,
+"name": "Machine de repli",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1318139
+},
+{
+"id": 12272442,
+"name": "Heures estimées",
+"type": "number",
+"primary": false,
+"number_decimal_places": 1
+},
+{
+"id": 12272443,
+"name": "Temps masqué (h)",
+"type": "number",
+"primary": false,
+"number_decimal_places": 1
+},
+{
+"id": 12272444,
+"name": "Ordre",
+"type": "number",
+"primary": false,
+"number_decimal_places": 0
+},
+{
+"id": 12272445,
+"name": "Délai",
+"type": "date",
+"primary": false,
+"date_include_time": false
+},
+{
+"id": 12272446,
+"name": "Début au plus tôt",
+"type": "date",
+"primary": false,
+"date_include_time": false
+},
+{
+"id": 12272447,
+"name": "Statut",
+"type": "single_select",
+"primary": false,
+"select_options": [
+{
+"id": 9028046,
+"value": "Annulée",
+"color": "dark-green"
+},
+{
+"id": 9028047,
+"value": "En cours",
+"color": "muted-purple"
+},
+{
+"id": 9028048,
+"value": "Planifiée",
+"color": "muted-green"
+},
+{
+"id": 9028049,
+"value": "Terminée",
+"color": "light-green"
+}
+]
+},
+{
+"id": 12272448,
+"name": "Terminée le",
+"type": "date",
+"primary": false,
+"date_include_time": false
+},
+{
+"id": 12272449,
+"name": "Repères",
+"type": "text",
+"primary": false
+},
+{
+"id": 12272450,
+"name": "Notes",
+"type": "long_text",
+"primary": false
+}
+]
+},
+"1318139": {
+"nom": "Machines",
+"champs": [
+{
+"id": 12272422,
+"name": "Nom",
+"type": "text",
+"primary": true
+},
+{
+"id": 12272423,
+"name": "Secteur",
+"type": "single_select",
+"primary": false,
+"select_options": [
+{
+"id": 9027915,
+"value": "Fraisage",
+"color": "muted-purple"
+},
+{
+"id": 9027916,
+"value": "Tournage",
+"color": "dark-cyan"
+},
+{
+"id": 9027917,
+"value": "Fraisage fil",
+"color": "darker-gray"
+}
+]
+},
+{
+"id": 12272424,
+"name": "Heures par jour",
+"type": "number",
+"primary": false,
+"number_decimal_places": 1
+},
+{
+"id": 12272425,
+"name": "Taux opérateur (€/h)",
+"type": "number",
+"primary": false,
+"number_decimal_places": 2
+},
+{
+"id": 12272427,
+"name": "Taux masqué (€/h)",
+"type": "number",
+"primary": false,
+"number_decimal_places": 2
+},
+{
+"id": 12272428,
+"name": "Ordre",
+"type": "number",
+"primary": false,
+"number_decimal_places": 0
+},
+{
+"id": 12272429,
+"name": "Hors service",
+"type": "boolean",
+"primary": false
+},
+{
+"id": 12272430,
+"name": "Notes",
+"type": "long_text",
+"primary": false
+}
+]
+},
+"1281481": {
+"nom": "Utilisateurs Akteev",
+"champs": [
+{
+"id": 11808970,
+"name": "Nom",
+"type": "text",
+"primary": true
+},
+{
+"id": 11808971,
+"name": "E-mail",
+"type": "email",
+"primary": false
+},
+{
+"id": 11808972,
+"name": "Profil",
+"type": "single_select",
+"primary": false,
+"select_options": [
+{
+"id": 8568518,
+"value": "Direction / Admin",
+"color": "dark-red"
+},
+{
+"id": 8568519,
+"value": "Commercial",
+"color": "blue"
+},
+{
+"id": 8568520,
+"value": "Atelier",
+"color": "green"
+}
+]
+},
+{
+"id": 11808973,
+"name": "Actif",
+"type": "boolean",
+"primary": false
+},
+{
+"id": 11808974,
+"name": "Dernière connexion",
+"type": "date",
+"primary": false,
+"date_include_time": true
+},
+{
+"id": 11808975,
+"name": "Commentaire",
+"type": "long_text",
+"primary": false
+}
+]
+},
+"1278828": {
+"nom": "Prix SST",
+"champs": [
+{
+"id": 11774248,
+"name": "Réf",
+"type": "text",
+"primary": true
+},
+{
+"id": 11774249,
+"name": "Consultation",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1274941
+},
+{
+"id": 11774250,
+"name": "Devis",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1261170
+},
+{
+"id": 11774251,
+"name": "Ligne de devis",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1261171
+},
+{
+"id": 11774252,
+"name": "Rep",
+"type": "number",
+"primary": false,
+"number_decimal_places": 0
+},
+{
+"id": 11774253,
+"name": "Désignation SST",
+"type": "text",
+"primary": false
+},
+{
+"id": 11774254,
+"name": "Quantité",
+"type": "number",
+"primary": false,
+"number_decimal_places": 2
+},
+{
+"id": 11774255,
+"name": "PU HT",
+"type": "number",
+"primary": false,
+"number_decimal_places": 2
+},
+{
+"id": 11774256,
+"name": "Devise",
+"type": "text",
+"primary": false
+},
+{
+"id": 11774257,
+"name": "Délai",
+"type": "text",
+"primary": false
+},
+{
+"id": 11774258,
+"name": "Retenu",
+"type": "boolean",
+"primary": false
+},
+{
+"id": 11774259,
+"name": "Source",
+"type": "single_select",
+"primary": false,
+"select_options": [
+{
+"id": 8531726,
+"value": "Auto",
+"color": "light-blue"
+},
+{
+"id": 8531727,
+"value": "À vérifier",
+"color": "light-orange"
+},
+{
+"id": 8531728,
+"value": "Manuel",
+"color": "light-green"
+}
+]
+},
+{
+"id": 11774260,
+"name": "Commentaire",
+"type": "long_text",
+"primary": false
+},
+{
+"id": 11774261,
+"name": "Mis à jour le",
+"type": "last_modified",
+"primary": false
+}
+]
+},
+"1277595": {
+"nom": "Stats Axonaut",
+"champs": [
+{
+"id": 11757697,
+"name": "Mois",
+"type": "text",
+"primary": true
+},
+{
+"id": 11757698,
+"name": "Factures",
+"type": "long_text",
+"primary": false
+},
+{
+"id": 11757699,
+"name": "CA HT",
+"type": "number",
+"primary": false,
+"number_decimal_places": 2
+},
+{
+"id": 11757701,
+"name": "Commandé HT",
+"type": "number",
+"primary": false,
+"number_decimal_places": 2
+},
+{
+"id": 11757702,
+"name": "Achats HT",
+"type": "number",
+"primary": false,
+"number_decimal_places": 2
+},
+{
+"id": 11757703,
+"name": "Dépenses HT",
+"type": "number",
+"primary": false,
+"number_decimal_places": 2
+},
+{
+"id": 11757704,
+"name": "Commandes",
+"type": "long_text",
+"primary": false
+},
+{
+"id": 11757705,
+"name": "Achats",
+"type": "long_text",
+"primary": false
+},
+{
+"id": 11757706,
+"name": "Dépenses",
+"type": "long_text",
+"primary": false
+},
+{
+"id": 11757707,
+"name": "Mis à jour le",
+"type": "date",
+"primary": false,
+"date_include_time": true
+}
+]
+},
+"1339415": {
+"nom": "Contacts",
+"champs": [
+{
+"id": 12549902,
+"name": "Nom",
+"type": "text",
+"primary": true
+},
+{
+"id": 12549903,
+"name": "Client",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1260239
+},
+{
+"id": 12549905,
+"name": "Fonction",
+"type": "text",
+"primary": false
+},
+{
+"id": 12549906,
+"name": "E-mail",
+"type": "email",
+"primary": false
+},
+{
+"id": 12549907,
+"name": "Téléphone",
+"type": "phone_number",
+"primary": false
+},
+{
+"id": 12549908,
+"name": "Mobile",
+"type": "phone_number",
+"primary": false
+},
+{
+"id": 12549909,
+"name": "Facturation",
+"type": "boolean",
+"primary": false
+},
+{
+"id": 12549910,
+"name": "Actif",
+"type": "boolean",
+"primary": false
+},
+{
+"id": 12549911,
+"name": "ID Axonaut",
+"type": "text",
+"primary": false
+},
+{
+"id": 12549912,
+"name": "Notes",
+"type": "long_text",
+"primary": false
+}
+]
+},
+"1285300": {
+"nom": "Droits Akteev",
+"champs": [
+{
+"id": 11862234,
+"name": "Nom",
+"type": "text",
+"primary": true
+},
+{
+"id": 11862235,
+"name": "Droits",
+"type": "long_text",
+"primary": false
+}
+]
+},
+"1354497": {
+"nom": "Ventilation factures fournisseurs",
+"champs": [
+{
+"id": 12733593,
+"name": "Désignation",
+"type": "text",
+"primary": true
+},
+{
+"id": 12733594,
+"name": "Commentaire",
+"type": "long_text",
+"primary": false
+},
+{
+"id": 12733595,
+"name": "Montant HT",
+"type": "number",
+"primary": false,
+"number_decimal_places": 2
+},
+{
+"id": 12733622,
+"name": "Facture",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1318208
+},
+{
+"id": 12733625,
+"name": "Affaire",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1260240
+},
+{
+"id": 12733627,
+"name": "CF",
+"type": "link_row",
+"primary": false,
+"link_row_table_id": 1263348
+},
+{
+"id": 12733629,
+"name": "N° affaire",
+"type": "text",
+"primary": false
+},
+{
+"id": 12733630,
+"name": "Quantité",
+"type": "number",
+"primary": false,
+"number_decimal_places": 2
+},
+{
+"id": 12733631,
+"name": "Affectation",
+"type": "single_select",
+"primary": false,
+"select_options": [
+{
+"id": 9471947,
+"value": "Affaire",
+"color": "deep-dark-orange"
+},
+{
+"id": 9471948,
+"value": "Stock",
+"color": "light-purple"
+},
+{
+"id": 9471949,
+"value": "Maintenance",
+"color": "dark-pink"
+},
+{
+"id": 9471950,
+"value": "Consommables",
+"color": "muted-blue"
+},
+{
+"id": 9471951,
+"value": "Frais généraux",
+"color": "dark-orange"
+}
+]
+}
+]
+}
+}
