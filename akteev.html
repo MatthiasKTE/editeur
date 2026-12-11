@@ -1632,6 +1632,10 @@ function expAdresse(txtAdr,cli){
   const n=L.findIndex(x=>/^\d+[\s,]/.test(x));if(n>0)L.unshift(...L.splice(n,1));
   return{societe:soc,adr1:L[0]||'',adr2:L.slice(1).join(', '),cp,ville,pays};
 }
+/* Facture fournisseur : bouton « Ouvrir le PDF » en tête de fiche (11/12/2026) = fichier joint (champ PDF) sinon lien SharePoint « Chemin fichier ». */
+function ffactPdfUrl(r){const f=(r.PDF||[])[0];if(f&&f.url)return f.url;const u=String(r['Chemin fichier']||'').trim();return /^https?:\/\//.test(u)?u:''}
+function boutonPdfFfact(r){const u=ffactPdfUrl(r);
+  return u?`<a class="btn p" href="${esc(u)}" target="_blank" rel="noopener" title="Ouvrir la facture (PDF)">${ico('ext')}Ouvrir le PDF</a>`:`<button class="btn" disabled title="Aucun PDF enregistré pour cette facture">${ico('ext')}Pas de PDF</button>`}
 function boutonExpBL(r){
   const suivi=String(r['N° de suivi']||'').trim();
   if(suivi)return`<a class="btn" href="https://www.ups.com/track?loc=fr_FR&tracknum=${encodeURIComponent(suivi)}" target="_blank" title="Suivi du colis chez UPS">📦 Suivi ${esc(suivi)}</a>`;
@@ -4374,7 +4378,7 @@ function dessinerFiche(){
   let h=`<div class="entete"><a class="btn" href="#/${k}" title="Retour à la liste">${ico('retour')}</a><h1>${esc(nom)}</h1>
     ${stF&&!nouveau&&!ecr?badge(val(m.statut)):''}${stF&&!nouveau&&ecr?`<span class="selStatut" title="Changer le statut">${badge(val(m.statut))||'<span class="badge">—</span>'} <span class="mut" style="font-size:11px">▾</span><select id="selSt">${(stF.select_options||[]).map(o=>`<option value="${o.id}" ${val(m.statut)?.id===o.id?'selected':''}>${esc(o.value)}</option>`).join('')}</select></span>`:''}
     <span class="sous">${!nouveau&&row['Client']?.length&&k!=='clients'?esc(txt(row.Client)):''}</span>
-    <div class="act">${k==='depot'&&!nouveau?boutonsDepot(row,true):''}${k==='bl'&&!nouveau?boutonPdfBL(row,true):''}${k==='bl'&&!nouveau?boutonExpBL(row):''}${lienEditeur&&k!=='devis'?`<a class="btn ${k==='bl'?'':'p'}" href="${lienEditeur}" target="_blank">${ico('ext')}Ouvrir dans l’éditeur</a>`:''}
+    <div class="act">${k==='depot'&&!nouveau?boutonsDepot(row,true):''}${k==='bl'&&!nouveau?boutonPdfBL(row,true):''}${k==='bl'&&!nouveau?boutonExpBL(row):''}${k==='ffact'&&!nouveau?boutonPdfFfact(row):''}${lienEditeur&&k!=='devis'?`<a class="btn ${k==='bl'?'':'p'}" href="${lienEditeur}" target="_blank">${ico('ext')}Ouvrir dans l’éditeur</a>`:''}
     ${k==='taches'&&!nouveau?fichesTache(row).map(x=>`<a class="btn p" href="${esc(x.url)}" ${/^https?:/.test(x.url)?'target="_blank"':''} title="${esc(x.fichier)}">${ico('pdf')}${x.cf||/^CF-/i.test(x.value)||x.value==='RC'||x.value==='Plan contrôle'?esc(x.value):'Fiche '+esc(x.value)}</a>${/^FA_.+\.pdf$/i.test(x.fichier)&&peutEcrire('taches')&&ids(row.Commande).length?`<button class="btn vert" data-fat="${esc(x.fichier)}" title="Rouvrir et modifier ${esc(x.fichier)}">${ico('crayon')}Modifier</button>`:''}`).join(''):''}
     ${/* Devis : ordre de travail = comparatif SST → éditeur → réponse au client, dégradé de bleu clair → bleu Akteev */''}
     ${k==='commandes'&&!nouveau&&peutEcrire('plan')?`<button class="btn" id="bPlan" title="Heures prévues par machine et machine de repli">${ico('cal')}Planifier l’usinage</button>`:''}
@@ -4430,7 +4434,7 @@ function dessinerFiche(){
 function cote(k,row,nouveau){
   if(nouveau)return`<div class="card"><h3>Création</h3><div class="c mut">Renseignez les champs puis « Enregistrer ».${MODS[k].requis?'<br><br>Obligatoires : '+MODS[k].requis.join(', ')+'.':''}${k==='nc'?'<br><br>Le N° NC (NC-'+auj().slice(2,4)+'-001…) est attribué automatiquement à l’enregistrement s’il est laissé vide. Photos et documents : champ « Pièces jointes », dans Baserow.':''}</div></div>`;
   const liens=[];
-  for(const [n,v] of Object.entries(row)){if(k==='commandes'&&/pdf|excel/i.test(n))continue;if(typeof v==='string'&&/^https?:\/\//.test(v)){const lab=/sharepoint|dossier/i.test(n)?['dossier',n]:/pdf/i.test(n)?['pdf',n]:['ext',n];liens.push(`<a class="lien" href="${esc(v)}" target="_blank">${ico(lab[0])}${esc(lab[1])}</a>`)}}
+  for(const [n,v] of Object.entries(row)){if(k==='commandes'&&/pdf|excel/i.test(n))continue;if(typeof v==='string'&&/^https?:\/\//.test(v)){const lab=n==='Chemin fichier'?['pdf','PDF de la facture']:/sharepoint|dossier/i.test(n)?['dossier',n]:/pdf/i.test(n)?['pdf',n]:['ext',n];liens.push(`<a class="lien" href="${esc(v)}" target="_blank">${ico(lab[0])}${esc(lab[1])}</a>`)}}
   let h=k==='commandes'?`<div class="card"><h3>Documents de l’affaire</h3><div id="docsAff"><div class="c mut">Recherche des documents…</div></div></div>`:'';
   h+=liens.length?`<div class="card"><h3>${k==='commandes'?'Liens':'Documents et liens'}</h3>${liens.join('')}</div>`:'';
   if(k==='clients'){const D=(S.rows[MODS.devis.t]||[]).filter(r=>ids(r.Client).includes(row.id)),C=(S.rows[MODS.commandes.t]||[]).filter(r=>ids(r.Client).includes(row.id));
@@ -4459,7 +4463,7 @@ function champ(f){
       inp=`<div class="lienEd ${mod}" data-lien="${esc(n)}">${(v||[]).map(x=>`<span class="chip">${mm?`<a href="#/${mm}/${x.id}">${esc(x.value)}</a>`:esc(x.value)}<span class="x" data-x="${x.id}" title="Retirer">×</span></span>`).join('')}<button data-ajout="${esc(n)}">+ ${v&&v.length?'':'choisir'}</button></div>`;break}
     case 'email':inp=`<input class="ed ${mod}" type="email" data-f="${esc(n)}" value="${esc(v??'')}">`;break;
     case 'url':inp=`<div style="display:flex;gap:6px;align-items:center"><input class="ed ${mod}" type="url" data-f="${esc(n)}" value="${esc(v??'')}">${v?`<a href="${esc(v)}" target="_blank" title="Ouvrir">${ico('ext','width=16')}</a>`:''}</div>`;break;
-    default:inp=f.type==='text'&&(/^date\b/i.test(n)||/^\d{4}-\d{2}-\d{2}$/.test(txt(v)))?champDate(`data-f="${esc(n)}" data-txtdate="1"`,txt(v),false,mod):`<input class="ed ${mod}" data-f="${esc(n)}" value="${esc(txt(v))}">`;
+    default:inp=f.type==='text'&&(/^date\b/i.test(n)||/^\d{4}-\d{2}-\d{2}$/.test(txt(v)))?champDate(`data-f="${esc(n)}" data-txtdate="1"`,txt(v),false,mod):/^https?:\/\/\S+$/.test(txt(v).trim())?`<div style="display:flex;gap:6px;align-items:center"><input class="ed ${mod}" data-f="${esc(n)}" value="${esc(txt(v))}"><a href="${esc(txt(v).trim())}" target="_blank" rel="noopener" title="Ouvrir">${ico('ext','width=16')}</a></div>`:`<input class="ed ${mod}" data-f="${esc(n)}" value="${esc(txt(v))}">`;
   }
   return`<div class="ch ${plein?'plein':''}">${lab}${inp}</div>`;
 }
