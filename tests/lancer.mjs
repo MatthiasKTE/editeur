@@ -104,6 +104,15 @@ for (const [h, nom] of [['#/ddp', 'DDP en cours'], ['#/ncsynth', 'Synthèse des 
   ecranOk(nom, r);
 }
 
+// Facture fournisseur : lien vers le PDF dans la fiche (11/12/2026)
+r = await aller('#/ffact/1');
+const lienPdf = await page.evaluate(() => [...document.querySelectorAll('#main a')].find((a) => /Ouvrir le PDF/.test(a.textContent))?.getAttribute('href'));
+verif('Fiche facture fournisseur : bouton « Ouvrir le PDF » vers le lien SharePoint', lienPdf === 'https://exemple.test/factures/F1.pdf', String(lienPdf));
+const icone = await page.evaluate(() => !!document.querySelector('#main input[data-f="Chemin fichier"]')?.parentElement?.querySelector('a[href="https://exemple.test/factures/F1.pdf"]'));
+verif('… et icône d’ouverture à côté du champ « Chemin fichier »', icone);
+r = await aller('#/ffact/2');
+verif('Facture sans PDF : bouton « Pas de PDF » grisé', await page.evaluate(() => [...document.querySelectorAll('#main button[disabled]')].some((b) => /Pas de PDF/.test(b.textContent))));
+
 // 4. Règles métier d'affichage
 console.log('\n4. Règles métier');
 const tbl = async () => page.evaluate(() => [...document.querySelectorAll('#main table tbody tr')].map((tr) => tr.innerText).join('\n'));
