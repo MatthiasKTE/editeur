@@ -98,6 +98,9 @@ function scenarios(rows) {
   devis(CAS.devisReactive, { Date: jour(-70), 'Validé le': jour(-70) + 'T08:00:00Z', 'Total HT': '500', 'Commentaire interne': `Réactivé le ${frDate(-10)} (statut Envoyé).` });
   // Tâches : « Fait le » seulement pour les tâches faites
   for (const r of rows[T]) if (r.Statut?.value !== 'Fait') r['Fait le'] = null;
+  // Factures fournisseurs : la 1 a un lien SharePoint (bouton « Ouvrir le PDF »), la 2 aucun (11/12/2026)
+  const FF = '1318208';
+  if (rows[FF]) { rows[FF][0]['Chemin fichier'] = 'https://exemple.test/factures/F1.pdf'; rows[FF][1]['Chemin fichier'] = ''; rows[FF][1].PDF = []; }
 }
 
 // Champs au format de l'API Baserow (/fields/table/<id>/)
