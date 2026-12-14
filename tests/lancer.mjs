@@ -136,6 +136,28 @@ verif('… totaux en tête de colonne : 3 réf., 7 pièces, 270,00 € HT', fa.t
 verif('… pièces, puis onglets (tâches), puis champs repliés', JSON.stringify(fa.ordre) === JSON.stringify(['pzAff', 'liees', 'card affDet']), JSON.stringify(fa.ordre));
 verif('… documents de l’affaire à droite, fixes au défilement', fa.docs && fa.sticky === 'sticky', fa.sticky);
 
+// Fiche devis (14/12/2026) : même présentation que la fiche affaire
+r = await aller('#/devis/' + CAS.devis);
+const fd = await page.evaluate(() => {
+  const t = document.querySelector('#pzAff'), lig = t ? [...t.querySelectorAll('tbody tr:not(.frais)')] : [];
+  const sst = (rep) => [...(lig.find((tr) => tr.querySelector('.rep')?.textContent.trim() === rep)?.querySelectorAll('.lieu') || [])].map((x) => x.textContent.trim()).join(' + ');
+  const tot = t ? [...t.querySelectorAll('tr.tot th')].map((th) => th.textContent.replace(/\s+/g, ' ').trim()).filter(Boolean) : [];
+  const ordre = [...document.querySelectorAll('#main .fiche > div:first-child > *')].map((e) => e.id || e.className);
+  return { n: lig.length, s1: sst('1'), s2: sst('2'), s3: sst('3'), tot, recu: document.querySelector('.affExp')?.innerText || '', h1: document.querySelector('.affTete h1')?.textContent || '',
+    docs: !!document.querySelector('.fiche.aff .cote #docsAff'), onglet: document.querySelector('#liees .onglets button.on')?.textContent || '', ordre };
+});
+ecranOk('Fiche devis : la page s’affiche sans erreur', r);
+verif('Fiche devis : client en titre', /^C\d+/.test(fd.h1), fd.h1);
+const [da, dm, dj] = CAS.devisRecu.split('-');
+verif('… encadré « Demande reçue » avec la date de réception et l’ancienneté', fd.recu.includes(`${dj}/${dm}/${da}`) && /il y a 6 jours/.test(fd.recu), fd.recu);
+verif('… 3 pièces à chiffrer', fd.n === 3, JSON.stringify(fd));
+verif('… SST retenu seul sur sa ligne (rep 1 → Rogle ✔)', fd.s1 === 'Rogle ✔', fd.s1);
+verif('… ligne chiffrée : Rogle ✔ + Preciz en attente', fd.s2 === 'Rogle ✔ + Preciz ⏳', fd.s2);
+verif('… ligne sans prix : seulement les consultations sans détail par ligne', fd.s3 === 'Preciz ⏳', fd.s3);
+verif('… totaux en tête : 3 réf., 16 pièces, coût SST, montant du devis', fd.tot.join(' | ').replace(/\u202f|\u00a0/g, ' ') === '3réf. | 16pièces | 300,00 €coût SST · 1 sans coût | 600,00 €HT devis', fd.tot.join(' | '));
+verif('… pièces, puis onglets (Consultations SST en premier), puis champs repliés', JSON.stringify(fd.ordre) === JSON.stringify(['pzAff', 'liees', 'card affDet']) && /Consultations SST/.test(fd.onglet), JSON.stringify(fd.ordre) + ' ' + fd.onglet);
+verif('… documents du devis à droite', fd.docs);
+
 // 4. Règles métier d'affichage
 console.log('\n4. Règles métier');
 const tbl = async () => page.evaluate(() => [...document.querySelectorAll('#main table tbody tr')].map((tr) => tr.innerText).join('\n'));
