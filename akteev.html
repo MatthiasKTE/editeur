@@ -5233,7 +5233,8 @@ async function cfEditer(row){
       if(D.inv||D.lignes.some(x=>x.v==='inv')){await cfDeposer(j,blob,nomAff,{drive,chemin:`_Achats investissements/${an}`});depots.push('investissements')}
       if(D.conso||D.lignes.some(x=>x.v==='conso')){await cfDeposer(j,blob,nomAff,{drive,chemin:`_Achats consommables/${an}`});depots.push('consommables')}
     }catch(e){console.warn(e);toast('SharePoint indisponible ('+e.message+') : PDF téléchargé seulement.',true)}
-    const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=nomReg;if(!lien)a.click();else window.open(a.href,'_blank');
+    /* 14/12/2026 : PDF enregistré dans SharePoint → on ne l'ouvre plus (évitait des demandes d'enregistrement en double) ; il s'ouvre par le lien « PDF » de la fiche. Téléchargement seulement si SharePoint a échoué. */
+    if(!lien){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=nomReg;a.click()}
     if(lien){const corps={PDF:lien};const sv=sch(MODS.cf.t).par.Statut?.select_options||[];
       if(/^brouillon$/i.test(txt(row.Statut))||!txt(row.Statut)){const o=sv.find(o=>/^valid/i.test(o.value));if(o)corps.Statut=o.id}
       const r=await api(`/rows/table/${MODS.cf.t}/${row.id}/?user_field_names=true`,{method:'PATCH',body:JSON.stringify(corps)});majRow(MODS.cf.t,r);
