@@ -262,6 +262,18 @@
 "name": "Commentaires",
 "type": "long_text",
 "primary": false
+},
+{
+"id": 99100001,
+"name": "Réf. consultation client",
+"type": "text",
+"primary": false
+},
+{
+"id": 99100002,
+"name": "Interlocuteur",
+"type": "text",
+"primary": false
 }
 ]
 },
@@ -658,6 +670,18 @@
 "name": "Achats facturés HT",
 "type": "formula",
 "formula_type": "number",
+"primary": false
+},
+{
+"id": 99100003,
+"name": "Réf. consultation client",
+"type": "text",
+"primary": false
+},
+{
+"id": 99100004,
+"name": "Interlocuteur",
+"type": "text",
 "primary": false
 }
 ]
