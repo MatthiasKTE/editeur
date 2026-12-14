@@ -86,7 +86,7 @@ const opt = (t, champ, val) => { const o = SCHEMA[t].champs.find((f) => f.name =
 const frDate = (d) => { const [a, m, j] = jour(d).split('-'); return `${j}/${m}/${a}`; };
 
 // Cas précis pour les règles métier (les numéros de ligne sont cités dans lancer.mjs)
-export const CAS = { devisEchuPetit: 12, devisRecentGros: 13, devisReactive: 14, affaire: 3, affaireExp: jour(5), devis: 5, devisRecu: jour(-6) };
+export const CAS = { devisEchuPetit: 12, devisRecentGros: 13, devisReactive: 14, affaire: 3, affaireExp: jour(5), devis: 5, devisRecu: jour(-6), client: 2 };
 function scenarios(rows) {
   const D = '1261170', T = '1261600';
   const devis = (id, o) => Object.assign(rows[D].find((r) => r.id === id), { Statut: opt(D, 'Statut', 'Envoyé'), Commande: [], ARC: [], 'Contrôle version': '✔ À jour' }, o);
@@ -125,6 +125,14 @@ function scenarios(rows) {
   for (const r of rows[PS]) if ((r.Consultation || []).some((x) => x.id === 11 || x.id === 12)) r.Consultation = [];
   [[11, 1, 120, true], [12, 2, 15, false]].forEach(([ld, rep, pu, ret], k) =>
     Object.assign(rows[PS][10 + k], { Consultation: [{ id: 11, value: 'D26T005 – Rogle' }], Devis: dvL, 'Ligne de devis': [{ id: ld, value: '' }], Rep: String(rep), 'Quantité': '1', 'PU HT': String(pu), Devise: 'EUR', Retenu: ret }));
+  // Fiche client (14/12/2026) : client 2 = 3 commandes (dont 1 annulée) et 3 devis (dont 1 refusé), réf. consultation et interlocuteurs
+  const CL = CAS.client, CM = '1260240', clL = [{ id: CL, value: 'C002' }];
+  for (const t of [CM, D]) for (const r of rows[t]) if ((r.Client || []).some((x) => x.id === CL)) r.Client = [];
+  rows['1260239'][CL - 1]['ID Axonaut'] = '';
+  [[7, 'Commande fictive A', 'REF-A', 'Alice Dupont', 10, 1000, 'Commandé', jour(-20)], [8, 'Commande fictive B', '', 'Bruno Martin', 5, 3000, 'Livrée', jour(-10)], [9, 'Commande fictive C', 'REF-C', 'Alice Dupont', 2, 500, 'Annulée', jour(-5)]]
+    .forEach(([i, ob, ref, who, pcs, mt, st, d]) => Object.assign(rows[CM][i - 1], { Client: clL, Objet: ob, 'Réf. consultation client': ref, Interlocuteur: who, 'Nb pièces': String(pcs), 'Montant HT (€)': String(mt), Statut: opt(CM, 'Statut', st), 'Date cde client': d, Devis: [] }));
+  [[7, 'Devis fictif A', 'DDP 111', 'Alice Dupont', 3, 700, 'Envoyé'], [8, 'Devis fictif B', 'DDP 222', 'Bruno Martin', 4, 900, 'Accepté'], [9, 'Devis fictif C', '', '', 1, 400, 'Refusé']]
+    .forEach(([i, ob, ref, who, pcs, mt, st]) => Object.assign(rows[D][i - 1], { Client: clL, Objet: ob, 'Réf. consultation client': ref, Interlocuteur: who, 'Nb pièces': String(pcs), 'Total HT': String(mt), Statut: opt(D, 'Statut', st) }));
   // Factures fournisseurs : la 1 a un lien SharePoint (bouton « Ouvrir le PDF »), la 2 aucun (11/12/2026)
   const FF = '1318208';
   if (rows[FF]) { rows[FF][0]['Chemin fichier'] = 'https://exemple.test/factures/F1.pdf'; rows[FF][1]['Chemin fichier'] = ''; rows[FF][1].PDF = []; }
