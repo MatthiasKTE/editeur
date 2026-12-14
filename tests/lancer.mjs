@@ -158,6 +158,33 @@ verif('… totaux en tête : 3 réf., 16 pièces, coût SST, montant du devis', 
 verif('… pièces, puis onglets (Consultations SST en premier), puis champs repliés', JSON.stringify(fd.ordre) === JSON.stringify(['pzAff', 'liees', 'card affDet']) && /Consultations SST/.test(fd.onglet), JSON.stringify(fd.ordre) + ' ' + fd.onglet);
 verif('… documents du devis à droite', fd.docs);
 
+// Fiche client (14/12/2026) : onglets Commandes et Devis (ligne de synthèse, totaux, tri, recherche, interlocuteurs)
+r = await aller('#/clients/' + CAS.client);
+const lit = () => page.evaluate(() => ({ onglet: document.querySelector('#liees .onglets button.on')?.textContent || '',
+  n: [...document.querySelectorAll('#clAff tbody tr')].map((tr) => tr.querySelector('td.prim')?.childNodes[0]?.textContent.trim()),
+  tot: [...document.querySelectorAll('#clAff thead tr:first-child th')].map((th) => th.textContent.replace(/\s+/g, ' ').trim()).filter(Boolean),
+  ref: [...document.querySelectorAll('#clAff tbody tr')].map((tr) => tr.children[1]?.textContent.replace(/\s+/g, ' ').trim()),
+  inter: [...document.querySelectorAll('[data-clwho]')].length }));
+let fc = await lit();
+ecranOk('Fiche client : la page s’affiche sans erreur', r);
+verif('Fiche client : onglet Commandes en premier, 3 commandes, la plus récente en tête', /^Commandes/.test(fc.onglet) && JSON.stringify(fc.n) === JSON.stringify(['D26T009', 'D26T008', 'D26T007']), JSON.stringify(fc));
+verif('… totaux en tête : 3 commandes, 15 pièces, 4 000 € hors annulées', fc.tot.join(' | ').replace(/\u202f|\u00a0/g, ' ') === '3commande(s) | 15pièces | 4 000,00 €HT hors annulées', fc.tot.join(' | '));
+verif('… consultation et n° de commande client sur la ligne', fc.ref.some((x) => /REF-A/.test(x) && /Cde /.test(x)), JSON.stringify(fc.ref));
+await page.click('#clAff th[data-cltri="mt"]'); await attendre(300);
+fc = await lit();
+verif('… tri par montant (clic sur le titre)', JSON.stringify(fc.n) === JSON.stringify(['D26T008', 'D26T007', 'D26T009']), JSON.stringify(fc.n));
+await page.fill('#clQ', 'bruno'); await attendre(400);
+fc = await lit();
+verif('… recherche texte (interlocuteur)', JSON.stringify(fc.n) === JSON.stringify(['D26T008']), JSON.stringify(fc.n));
+await page.fill('#clQ', ''); await attendre(300);
+await page.click('#liees .onglets button:nth-child(2)'); await attendre(600);
+fc = await lit();
+verif('… onglet Devis : 3 devis, 7 pièces et 1 600 € hors refusés', /^Devis/.test(fc.onglet) && fc.n.length === 3 && fc.tot.join(' | ').replace(/\u202f|\u00a0/g, ' ') === '3devis | 7pièces | 1 600,00 €HT hors annulés / refusés', JSON.stringify(fc));
+await page.click('.cote [data-clwho="Alice Dupont"]'); await attendre(500);
+fc = await lit();
+verif('… clic sur un interlocuteur : filtre la liste', JSON.stringify(fc.n) === JSON.stringify(['D26T007']), JSON.stringify(fc.n));
+await page.click('.cote [data-clwho="Alice Dupont"]'); await attendre(300);
+
 // 4. Règles métier d'affichage
 console.log('\n4. Règles métier');
 const tbl = async () => page.evaluate(() => [...document.querySelectorAll('#main table tbody tr')].map((tr) => tr.innerText).join('\n'));
