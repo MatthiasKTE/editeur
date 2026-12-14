@@ -495,7 +495,7 @@ const MODS={
    statut:'Statut',date:'Proposée le',ref:'Proposée par',cacheStatuts:['Refusée'],faitLe:'Validée le',faitRe:/^(valid|int)/i,ordreStatuts:['Proposée','Validée','Intégrée à la compétence','Refusée'],
    ordreForm:['Règle','Domaine','Statut','Détail','Exemple','Source','Proposée par','Proposée le','Validée le','Compétence','Commentaire']},
  devis:{t:1261170,nom:'Devis',un:'devis',ico:'devis',grp:'Ventes',cols:['N° devis','Client','Objet','Référent KTE','Date','Total HT','Statut','Réponses SST','PDF'],statut:'Statut',date:'Date',ref:'Référent KTE',editeur:'devis',num:'N° devis',
-   liees:[{nom:'Lignes',t:1261171,lien:'Devis',cols:['Description','Quantité','Prix unitaire HT'],ordre:'Ordre'},{nom:'Consultations SST',mod:'consult',lien:'Devis',ajout:true},{nom:'Commande',mod:'commandes',lien:'Devis'}],cacheStatuts:['Accepté','Refusé','Annulé'],solde:['Accepté','Refusé','Annulé'],soldeVerbe:'clôturer'},
+   liees:[{nom:'Consultations SST',mod:'consult',lien:'Devis',ajout:true},{nom:'Lignes',t:1261171,lien:'Devis',cols:['Description','Quantité','Prix unitaire HT'],ordre:'Ordre'},{nom:'Commande',mod:'commandes',lien:'Devis'}],cacheStatuts:['Accepté','Refusé','Annulé'],solde:['Accepté','Refusé','Annulé'],soldeVerbe:'clôturer'},
  commandes:{t:1260240,nom:'Commandes',un:'commande',fem:true,ico:'commandes',grp:'Ventes',cols:['N° affaire','Client','Objet','N° Cde Client','Référent KTE','Date Livraison','Montant HT (€)','Statut'],statut:'Statut',date:'Date Livraison',ref:'Référent KTE',num:'N° affaire',
    liees:[{nom:'Tâches',mod:'taches',lien:'Commande',ajout:true},{nom:'Synthèse pièces',mod:'synthese',lien:'Affaire',ajout:true},{nom:'Charges machines',mod:'plan',lien:'Affaire',ajout:true},{nom:'Commandes fournisseurs',mod:'cf',lien:'Affaire'},{nom:'Factures fournisseurs',mod:'ffact',lien:'Affaire'},{nom:'ARC',mod:'arc',lien:'Affaire'},{nom:'BL',mod:'bl',lien:'Affaire'},{nom:'Non-conformités',mod:'nc',lien:'Affaire',ajout:true},{nom:'Devis',mod:'devis',lien:'Commande'}],cacheStatuts:['Livrée','Soldée','Annulée'],libCache:'livrées / soldées / annulées / facturées'},
  arc:{t:1261374,nom:'ARC',un:'ARC',ico:'arc',grp:'Ventes',cols:['N° ARC','Client','Affaire','Objet','Date','Total HT','Statut','PDF'],statut:'Statut',date:'Date',editeur:'arc',num:'N° ARC',
@@ -4109,7 +4109,8 @@ function affExpedition(cde){
   if(d)return{d,src:'tache'};
   const l=String(cde['Date Livraison']||'').slice(0,10);return l?{d:l,src:'livraison'}:null}
 function affTete(row){
-  const bits=[txt(row['N° affaire'])?`<b style="color:var(--txt)">${esc(txt(row['N° affaire']))}</b>`:'',txt(row['N° Cde Client'])?'Cde client '+esc(txt(row['N° Cde Client'])):'',
+  const num=txt(row['N° affaire'])||txt(row['N° devis']);
+  const bits=[num?`<b style="color:var(--txt)">${esc(num)}${row['N° devis']&&row.Version?' v.'+esc(nb(row.Version)):''}</b>`:'',txt(row['N° Cde Client'])?'Cde client '+esc(txt(row['N° Cde Client'])):'',
     esc(String(txt(row.Objet)||'').slice(0,110)),txt(row['Référent KTE'])?'Référent '+esc(txt(row['Référent KTE'])):''].filter(Boolean);
   return`<div class="affTete"><h1>${esc(txt(row.Client)||titre(MODS.commandes.t,row))}</h1><span class="sous">${bits.join(' · ')}</span></div>`}
 function affExpBloc(row){
@@ -4168,11 +4169,72 @@ function affPiecesCarte(cde){try{
   return h+'</tbody></table></div></div>'}catch(e){console.warn('pièces affaire',e);return''}}
 async function affVignettesSP(cde){
   if(!document.querySelector('#pzAff td.pzVig[data-rep] i')||!/^https?:/.test(String(cde['Dossier SharePoint']||'')))return;
-  const k='aff'+cde.id;
+  const k=(SALE?.k==='devis'?'dv':'aff')+cde.id;
   try{await cmpChargerVigSP({id:k,'Dossier SharePoint':cde['Dossier SharePoint']});const c=CMP_VIG[k];const map=(c&&(c.map||(c.prom?await c.prom.catch(()=>({})):null)))||{};
     if(SALE?.row?.id!==cde.id)return;
     document.querySelectorAll('#pzAff td.pzVig[data-rep]').forEach(td=>{if(!td.querySelector('i'))return;const u=map[+td.dataset.rep];if(u)td.innerHTML=`<img src="${esc(u)}" alt="">`})}
   catch(e){console.warn('vignettes affaire',e.message)}}
+/* ---------- Fiche devis (14/12/2026, demande de Matthias) : même présentation que la fiche affaire ----------
+   En tête : client + encadré « Demande reçue » (Date réception, sinon Date) avec l'ancienneté et les réponses SST.
+   « Pièces à chiffrer » = lignes du devis (frais à part) : vignette, rep, désignation (+ matière / dimensions / traitement),
+   « Consulté chez » (SST retenu seul s'il y en a un, sinon chaque consultation : ✔ prix reçu pour la ligne, ● offre
+   reçue sans détail par ligne, ⏳ en attente, ✕ refus), qté (du devis, sinon de l'offre, en italique), coût unitaire et
+   coût total (Direction seulement : SST retenu, sinon « Coût unitaire (interne) », sinon meilleure offre en EUR, en gris),
+   PU vente et montant. Totaux en haut des colonnes. Le comparatif reste dans « Comparer les SST ». */
+function devRecuBloc(row){
+  const d=String(row['Date réception']||row.Date||'').slice(0,10);
+  const C=(S.rows[MODS.consult.t]||[]).filter(c=>ids(c.Devis).includes(row.id)&&txt(c['Réponse'])!=='Annulée');
+  const rep=C.length?`réponses SST ${C.filter(c=>/offre|refus/i.test(txt(c['Réponse']))).length}/${C.length}`:'';
+  if(!d)return`<div class="affExp vide"><span>Demande reçue</span><b>date inconnue</b>${rep?`<em>${rep}</em>`:''}</div>`;
+  const m=d.match(/^(\d{4})-(\d{2})-(\d{2})/),j=m?Math.round((new Date(auj()+'T00:00')-new Date(+m[1],+m[2]-1,+m[3]))/864e5):null;
+  const anc=j==null?'':j<=0?'aujourd’hui':j===1?'hier':`il y a ${j} jours`;
+  return`<div class="affExp" title="Date de réception de la demande du client"><span>Demande reçue</span><b>${esc(affDateLongue(d))}</b><em>${[anc,rep].filter(Boolean).map(esc).join(' · ')}</em></div>`}
+function devPieces(dv){
+  let L=(S.rows[1261171]||[]).filter(l=>ids(l.Devis).includes(dv.id));
+  if(!L.length){const I=ids(dv['Lignes de devis']);L=(S.rows[1261171]||[]).filter(l=>I.includes(l.id))}
+  L.sort((a,b)=>(+a.Ordre||0)-(+b.Ordre||0)||a.id-b.id);
+  let cmp={C:[],cols:[],lignes:[]};try{if(S.rows[MODS.consult.t]&&S.rows[T_PSST])cmp=comparatifDonnees(dv)}catch(e){console.warn('comparatif',e)}
+  const C=(S.rows[MODS.consult.t]||[]).filter(c=>ids(c.Devis).includes(dv.id)&&txt(c['Réponse'])!=='Annulée').map(ddpConsult);
+  const avecPrix=new Set(cmp.cols.filter(c=>cmp.lignes.some(x=>x.par&&x.par[c.c.id])).map(c=>c.c.id));
+  const P=[],F=[];
+  for(const l of L){const des=String(txt(l.Description)||'').trim(),x=cmp.lignes.find(y=>y.l&&y.l.id===l.id)||{par:{}};
+    const prix=Object.entries(x.par||{}).map(([cid,p])=>({cid:+cid,p,c:C.find(c=>c.c.id===+cid)})).filter(o=>o.c);
+    const ret=prix.find(o=>o.p.Retenu);
+    let q=+l['Quantité']||0,qOffre=false;if(!q){const o=ret||prix[0];if(o&&+o.p['Quantité']){q=+o.p['Quantité'];qOffre=true}}
+    let cout=null,coutEtat='';
+    if(ret&&estEUR(ret.p.Devise||ret.c.c.Devise)&&ret.p['PU HT']!==''&&ret.p['PU HT']!=null){cout=+ret.p['PU HT'];coutEtat='retenu'}
+    else if(l['Coût unitaire (interne)']!=null&&l['Coût unitaire (interne)']!==''){cout=+l['Coût unitaire (interne)'];coutEtat='interne'}
+    else{const e=prix.filter(o=>o.p['PU HT']!==''&&o.p['PU HT']!=null&&estEUR(o.p.Devise||o.c.c.Devise)).sort((a,b)=>+a.p['PU HT']-+b.p['PU HT'])[0];if(e){cout=+e.p['PU HT'];coutEtat='offre:'+e.c.four}}
+    const pu=l['Prix unitaire HT']===''||l['Prix unitaire HT']==null?null:+l['Prix unitaire HT'];
+    const mt=pu==null?null:(l['Montant HT']!=null&&l['Montant HT']!==''?+l['Montant HT']:q*pu);
+    const t=techLigne(l),pre=[t.mat,t.dim?t.dim+(/mm/.test(t.dim)?'':' mm'):'',t.tt].filter(Boolean).join(' · ')||String(txt(l['Précisions'])||'').split('\n')[0];
+    const o={id:l.id,rep:affNRep(l.Rep),des:des.split('\n')[0],pre,q,qOffre,pu,mt,cout,coutEtat,vig:/^data:image\//.test(String(l['Vignette PDF']||''))?l['Vignette PDF']:''};
+    if(AFF_FRAIS.test(des)){F.push(o);continue}
+    o.sst=ret?[{four:ret.c.four,etat:'retenu',p:ret.p}]:C.filter(c=>prix.some(o=>o.cid===c.c.id)||!avecPrix.has(c.c.id)).map(c=>{const pr=prix.find(o=>o.cid===c.c.id);
+      return{four:c.four,etat:pr?'prix':c.rep==='Offre reçue'?'offre':/refus/i.test(c.rep)?'refus':'attente',p:pr&&pr.p}});
+    P.push(o)}
+  return{P,F,C,avecPrix}}
+function devPiecesCarte(dv){try{
+  const {P,F,C,avecPrix}=devPieces(dv),mt=montants(),co=estAdmin();
+  if(!P.length&&!F.length)return`<div class="card pzAff"><h3>Pièces à chiffrer</h3><div class="vide">Ce devis n’a pas encore de lignes (à créer dans l’éditeur).</div></div>`;
+  const nq=P.reduce((a,x)=>a+x.q,0),tot=[...P,...F].reduce((a,x)=>a+(x.mt||0),0),ct=P.reduce((a,x)=>a+(x.cout!=null?x.cout*x.q:0),0),sansCout=P.filter(x=>x.cout==null).length;
+  const SYM={retenu:'✔',prix:'✔',offre:'●',attente:'⏳',refus:'✕'},TIT={retenu:'Retenu',prix:'Prix reçu pour cette ligne',offre:'Offre reçue (pas de prix par ligne)',attente:'En attente de réponse',refus:'A refusé'};
+  const puce=s=>{const cl=affLieuCl(affLieuNom(s.four));const pu=s.p&&s.p['PU HT']!==''&&s.p['PU HT']!=null&&co?' – '+(estEUR(s.p.Devise)?eur(+s.p['PU HT']):nb(+s.p['PU HT'])+' '+txt(s.p.Devise)):'';
+    return`<span class="lieu ${/attente|refus/.test(s.etat)?'':cl}" style="${s.etat==='retenu'?'box-shadow:inset 0 0 0 1.5px currentColor':''}" title="${esc(TIT[s.etat]+pu)}">${esc(s.four)} ${SYM[s.etat]}</span>`};
+  const recap=C.map(c=>{const n=P.filter(x=>x.sst.some(s=>s.four===c.four&&/retenu|prix/.test(s.etat))).length,r=P.filter(x=>x.sst.some(s=>s.four===c.four&&s.etat==='retenu')).length;
+    const et=r?`${r} réf. retenue(s)`:n?`${n} réf. chiffrée(s)`:c.rep==='Offre reçue'?'offre reçue':/refus/i.test(c.rep)?'refus':'en attente';
+    return`<span class="lieu ${n||c.rep==='Offre reçue'?affLieuCl(affLieuNom(c.four)):''}">${esc(c.four)} · ${esc(et)}</span>`}).join('');
+  const cst=x=>x.cout==null?'<span class="mut">—</span>':x.coutEtat==='retenu'||x.coutEtat==='interne'?eur(x.cout):`<span class="mut" style="font-style:italic" title="Meilleure offre (${esc(x.coutEtat.slice(6))}), pas encore retenue">${eur(x.cout)}</span>`;
+  let h=`<div class="card pzAff" id="pzAff"><h3>Pièces à chiffrer<span class="recap">${recap}</span></h3><div class="tw"><table><thead>
+   <tr class="tot"><th></th><th>${P.length}<small>réf.</small></th><th></th><th></th><th class="n">${nb(nq)}<small>pièces</small></th>${co?`<th></th><th class="n">${eur(ct)}<small>coût SST${sansCout?` · ${sansCout} sans coût`:''}</small></th>`:''}${mt?`<th></th><th class="n">${eur(tot)}<small>HT devis</small></th>`:''}</tr>
+   <tr><th>Vignette</th><th>Rep</th><th>Désignation</th><th>Consulté chez</th><th class="n">Qté</th>${co?'<th class="n">Coût unit.</th><th class="n">Coût total</th>':''}${mt?'<th class="n">PU vente HT</th><th class="n">Montant HT</th>':''}</tr></thead><tbody>`;
+  h+=P.map(x=>`<tr><td class="pzVig" ${x.rep!==''?`data-rep="${esc(x.rep)}"`:''}>${x.vig?`<img src="${esc(x.vig)}" alt="">`:'<i></i>'}</td><td class="rep">${esc(x.rep)}</td><td class="des" style="min-width:150px">${esc(x.des)}${x.pre?`<small>${esc(x.pre.slice(0,110))}</small>`:''}</td>
+    <td>${x.sst.length?x.sst.map(puce).join(''):'<span class="lieu x">Pas consulté</span>'}</td>
+    <td class="n">${x.qOffre?`<i title="Pas de quantité sur le devis : quantité de l’offre">${nb(x.q)}</i>`:nb(x.q)}</td>
+    ${co?`<td class="n">${cst(x)}</td><td class="n">${x.cout==null?'<span class="mut">—</span>':x.coutEtat==='retenu'||x.coutEtat==='interne'?eur(x.cout*x.q):`<span class="mut" style="font-style:italic">${eur(x.cout*x.q)}</span>`}</td>`:''}
+    ${mt?`<td class="n">${x.pu==null||(!x.pu&&!x.mt)?'<span class="mut">à saisir</span>':eur(x.pu)}</td><td class="n">${x.mt?eur(x.mt):'<span class="mut">—</span>'}</td>`:''}</tr>`).join('');
+  h+=F.map(x=>`<tr class="frais"><td></td><td></td><td>${esc(x.des)}</td><td></td><td class="n"></td>${co?'<td></td><td></td>':''}${mt?`<td></td><td class="n">${x.mt?eur(x.mt):''}</td>`:''}</tr>`).join('');
+  return h+'</tbody></table></div></div>'}catch(e){console.warn('pièces devis',e);return''}}
 /* Fiche tâche : encadré « Pièces à fabriquer » (détail par repère et source des quantités). */
 function pzCarte(row){try{
   const C=new Map((S.rows[MODS.commandes.t]||[]).map(c=>[c.id,c])),cde=ids(row.Commande).map(i=>C.get(i)).filter(Boolean);
@@ -4454,6 +4516,7 @@ async function vueFiche(k,id){
   if(!S.rows[m.t])chargement();
   await charger(m.t);
   if(k==='taches'&&peutVoir('cf'))await Promise.all([MODS.cf.t,MODS.fournisseurs.t].map(t=>charger(t).catch(()=>{})));
+  if(k==='devis'&&id!=='nouveau')await Promise.all([1261171,...(peutVoir('consult')?[MODS.consult.t,T_PSST]:[])].map(t=>charger(t).catch(()=>{})));
   if(k==='commandes'&&id!=='nouveau')await Promise.all([MODS.taches.t,MODS.synthese.t,MODS.devis.t,1261171,MODS.arc.t,1261373,...(peutVoir('cf')?[MODS.cf.t]:[])].map(t=>charger(t).catch(()=>{})));
   if(k==='taches'&&id!=='nouveau')await Promise.all([MODS.commandes.t,MODS.synthese.t,MODS.devis.t,1261171,MODS.arc.t,1261373].map(t=>charger(t).catch(()=>{})));
   const sc=sch(m.t),nouveau=id==='nouveau';
@@ -4488,10 +4551,10 @@ function dessinerFiche(){
   const stF=m.statut&&sc.par[m.statut];
   const lienEditeur=m.editeur&&!nouveau&&row[m.num]?`${EDITEUR}?${m.editeur}=${encodeURIComponent(txt(row[m.num]))}`:null;
   const devisCde=k==='commandes'&&!nouveau?(row['Devis']?.[0]?.value||txt(row['N° affaire'])):null;
-  const affV=k==='commandes'&&!nouveau;
-  let h=`<div class="entete"><a class="btn" href="#/${k}" title="Retour à la liste">${ico('retour')}</a>${affV?affTete(row):`<h1>${esc(nom)}</h1>`}
+  const affV=k==='commandes'&&!nouveau,devV=k==='devis'&&!nouveau;
+  let h=`<div class="entete"><a class="btn" href="#/${k}" title="Retour à la liste">${ico('retour')}</a>${affV||devV?affTete(row):`<h1>${esc(nom)}</h1>`}
     ${stF&&!nouveau&&!ecr?badge(val(m.statut)):''}${stF&&!nouveau&&ecr?`<span class="selStatut" title="Changer le statut">${badge(val(m.statut))||'<span class="badge">—</span>'} <span class="mut" style="font-size:11px">▾</span><select id="selSt">${(stF.select_options||[]).map(o=>`<option value="${o.id}" ${val(m.statut)?.id===o.id?'selected':''}>${esc(o.value)}</option>`).join('')}</select></span>`:''}
-    ${affV?affExpBloc(row):`<span class="sous">${!nouveau&&row['Client']?.length&&k!=='clients'?esc(txt(row.Client)):''}</span>`}
+    ${affV?affExpBloc(row):devV?devRecuBloc(row):`<span class="sous">${!nouveau&&row['Client']?.length&&k!=='clients'?esc(txt(row.Client)):''}</span>`}
     <div class="act">${k==='depot'&&!nouveau?boutonsDepot(row,true):''}${k==='bl'&&!nouveau?boutonPdfBL(row,true):''}${k==='bl'&&!nouveau?boutonExpBL(row):''}${k==='ffact'&&!nouveau?boutonPdfFfact(row):''}${lienEditeur&&k!=='devis'?`<a class="btn ${k==='bl'?'':'p'}" href="${lienEditeur}" target="_blank">${ico('ext')}Ouvrir dans l’éditeur</a>`:''}
     ${k==='taches'&&!nouveau?fichesTache(row).map(x=>`<a class="btn p" href="${esc(x.url)}" ${/^https?:/.test(x.url)?'target="_blank"':''} title="${esc(x.fichier)}">${ico('pdf')}${x.cf||/^CF-/i.test(x.value)||x.value==='RC'||x.value==='Plan contrôle'?esc(x.value):'Fiche '+esc(x.value)}</a>${/^FA_.+\.pdf$/i.test(x.fichier)&&peutEcrire('taches')&&ids(row.Commande).length?`<button class="btn vert" data-fat="${esc(x.fichier)}" title="Rouvrir et modifier ${esc(x.fichier)}">${ico('crayon')}Modifier</button>`:''}`).join(''):''}
     ${/* Devis : ordre de travail = comparatif SST → éditeur → réponse au client, dégradé de bleu clair → bleu Akteev */''}
@@ -4512,13 +4575,13 @@ function dessinerFiche(){
     ${!nouveau&&m.editeur!=='devis'&&k!=='referents'?'':''}
     ${k==='nc'&&!nouveau&&peutEcrire('nc')&&!/^annul/i.test(txt(row.Statut))?`<button class="btn" id="bNcSup" style="color:var(--err)" title="Doublon, erreur de saisie… : la NC passe au statut Annulée et sort des listes et de la synthèse (retrouvable par « Afficher supprimées »)">✕ Supprimer la NC</button>`:''}
     ${!nouveau&&estAdmin()?`<a class="btn" href="https://baserow.io/database/592007/table/${t}/row/${row.id}" target="_blank" title="Ouvrir la ligne dans Baserow">Baserow ↗</a>`:''}</div></div>
-  <div class="fiche${affV?' aff':''}"><div>
+  <div class="fiche${affV||devV?' aff':''}"><div>
    ${k==='taches'&&!nouveau?pzCarte(row):''}
-   ${affV?affPiecesCarte(row)+`<div class="card" style="margin-top:16px" id="liees"></div><details class="card affDet" style="margin-top:16px"><summary>Détails de la commande</summary>`:''}
-   <div class="card"${affV?' style="border:0;box-shadow:none"':''}>${ecr?`<div class="form">${ed.map(f=>champ(f)).join('')}</div>`:''}
+   ${affV||devV?(affV?affPiecesCarte(row):devPiecesCarte(row))+`<div class="card" style="margin-top:16px" id="liees"></div><details class="card affDet" style="margin-top:16px"><summary>Détails ${affV?'de la commande':'du devis'}</summary>`:''}
+   <div class="card"${affV||devV?' style="border:0;box-shadow:none"':''}>${ecr?`<div class="form">${ed.map(f=>champ(f)).join('')}</div>`:''}
    ${ro.length&&!nouveau?(()=>{const bloc=`<div class="form">${ro.map(f=>`<div class="ch ${f.type==='file'||f.type==='long_text'||String(txt(row[f.name])).length>60?'plein':''}"><label>${esc(f.name)}</label><div class="ro">${rendu(f,row[f.name])}</div></div>`).join('')}</div>`;return ecr?`<details class="calc"><summary>Champs calculés et pièces jointes (${ro.length})</summary>${bloc}</details>`:bloc})():''}
    </div>
-   ${affV?'</details>':!nouveau&&m.liees?`<div class="card" style="margin-top:16px" id="liees"></div>`:''}
+   ${affV||devV?'</details>':!nouveau&&m.liees?`<div class="card" style="margin-top:16px" id="liees"></div>`:''}
   </div><div class="cote">${cote(k,row,nouveau)}</div></div>`;
   $('main').innerHTML=h;
   brancherChamps();
@@ -4543,16 +4606,16 @@ function dessinerFiche(){
   if($('bExp'))$('bExp').onclick=()=>fenetreExpedition(SALE.row).catch(e=>toast('Erreur : '+e.message,true));
   if($('selSt'))$('selSt').onchange=async e=>{const o=stF.select_options.find(x=>x.id==e.target.value);try{const r=await changerStatut(k,SALE.row,o.id,o.value);SALE.row=r;delete SALE.draft[m.statut];dessinerFiche()}catch(er){toast('Échec : '+er.message,true)}};
   if(!nouveau&&m.liees)dessinerLiees(0);
-  if(affV)affVignettesSP(row);
-  if(!nouveau&&k==='commandes')documentsAffaire(row).catch(e=>{if($('docsAff'))$('docsAff').innerHTML=`<div class="c mut">${esc(e.message)}</div>`});
+  if(affV||devV)affVignettesSP(row);
+  if(!nouveau&&(k==='commandes'||k==='devis'))documentsAffaire(row).catch(e=>{if($('docsAff'))$('docsAff').innerHTML=`<div class="c mut">${esc(e.message)}</div>`});
   barre();
 }
 function cote(k,row,nouveau){
   if(nouveau)return`<div class="card"><h3>Création</h3><div class="c mut">Renseignez les champs puis « Enregistrer ».${MODS[k].requis?'<br><br>Obligatoires : '+MODS[k].requis.join(', ')+'.':''}${k==='nc'?'<br><br>Le N° NC (NC-'+auj().slice(2,4)+'-001…) est attribué automatiquement à l’enregistrement s’il est laissé vide. Photos et documents : champ « Pièces jointes », dans Baserow.':''}</div></div>`;
   const liens=[];
-  for(const [n,v] of Object.entries(row)){if(k==='commandes'&&/pdf|excel/i.test(n))continue;if(typeof v==='string'&&/^https?:\/\//.test(v)){const lab=n==='Chemin fichier'?['pdf','PDF de la facture']:/sharepoint|dossier/i.test(n)?['dossier',n]:/pdf/i.test(n)?['pdf',n]:['ext',n];liens.push(`<a class="lien" href="${esc(v)}" target="_blank">${ico(lab[0])}${esc(lab[1])}</a>`)}}
-  let h=k==='commandes'?`<div class="card"><h3>Documents de l’affaire</h3><div id="docsAff"><div class="c mut">Recherche des documents…</div></div></div>`:'';
-  h+=liens.length?`<div class="card"><h3>${k==='commandes'?'Liens':'Documents et liens'}</h3>${liens.join('')}</div>`:'';
+  for(const [n,v] of Object.entries(row)){if((k==='commandes'||k==='devis')&&/pdf|excel/i.test(n))continue;if(k==='devis'&&n==='Modifier')continue;if(typeof v==='string'&&/^https?:\/\//.test(v)){const lab=n==='Chemin fichier'?['pdf','PDF de la facture']:/sharepoint|dossier/i.test(n)?['dossier',n]:/pdf/i.test(n)?['pdf',n]:['ext',n];liens.push(`<a class="lien" href="${esc(v)}" target="_blank">${ico(lab[0])}${esc(lab[1])}</a>`)}}
+  let h=k==='commandes'||k==='devis'?`<div class="card"><h3>Documents ${k==='devis'?'du devis':'de l’affaire'}</h3><div id="docsAff"><div class="c mut">Recherche des documents…</div></div></div>`:'';
+  h+=liens.length?`<div class="card"><h3>${k==='commandes'||k==='devis'?'Liens':'Documents et liens'}</h3>${liens.join('')}</div>`:'';
   if(k==='clients'){const D=(S.rows[MODS.devis.t]||[]).filter(r=>ids(r.Client).includes(row.id)),C=(S.rows[MODS.commandes.t]||[]).filter(r=>ids(r.Client).includes(row.id));
     if(montants())h+=`<div class="card"><h3>Synthèse client</h3><div class="c">${D.length} devis · ${C.length} commande(s)<br>Commandé total : <b>${eur(C.filter(r=>txt(r.Statut)!=='Annulée').reduce((s,r)=>s+(+r['Montant HT (€)']||0),0))}</b> HT<br>Devis en cours : <b>${eur(D.filter(devisEnCours).reduce((s,r)=>s+(+r['Total HT']||0),0))}</b> HT</div></div>`;
     charger(MODS.devis.t).then(()=>charger(MODS.commandes.t)).catch(()=>{});}
@@ -5190,7 +5253,8 @@ const urlDl=u=>/sharepoint\.com/i.test(u)&&!/[?&]download=/.test(u)?u+(u.include
 const extDe=u=>{const m=decodeURIComponent(String(u).split(/[?#]/)[0]).match(/\.([a-z0-9]{2,5})$/i);return m?m[1].toUpperCase():''};
 let DOCS_AFF=[];
 async function documentsAffaire(cde){
-  const n=txt(cde['N° affaire']);
+  const estDv=SALE?.k==='devis'; // fiche devis (14/12/2026) : le devis, ses consultations SST et les liens de son commentaire
+  const n=txt(cde[estDv?'N° devis':'N° affaire']);
   const vis=['devis','arc','bl','cf','consult','taches'].filter(k=>MODS[k]&&peutVoir(k));
   const T=await Promise.all(vis.map(k=>charger(MODS[k].t).catch(()=>null)));const D={};vis.forEach((k,i)=>{if(T[i])D[k]=T[i]});
   if(SALE?.row?.id!==cde.id||!$('docsAff'))return;
@@ -5200,16 +5264,16 @@ async function documentsAffaire(cde){
   const doc=(o)=>{if(o.url||o.gen)docs.push(o);return o};
   /* 1. Commande client */
   const cli=[];
-  const devis=D.devis?D.devis.filter(r=>lie(r,'Commande')||ids(cde.Devis).includes(r.id)||txt(r['N° devis'])===n).sort(tri('devis')):[];
+  const devis=estDv?[cde]:D.devis?D.devis.filter(r=>lie(r,'Commande')||ids(cde.Devis).includes(r.id)||txt(r['N° devis'])===n).sort(tri('devis')):[];
   const ligneEd=(k,r)=>{const m=MODS[k],num=txt(r[m.num]),v=r.Version?' v.'+nb(r.Version):'';
     cli.push(doc({k,id:r.id,ico:m.ico,lab:num,sous:v,url:r.PDF||'',nom:num+'.pdf',gen:k==='bl'&&!r.PDF&&blValide(r)?()=>genererPdfBL(r):null,ed:!r.PDF&&m.editeur?`${EDITEUR}?${m.editeur}=${encodeURIComponent(num)}`:''}))};
   devis.forEach(r=>ligneEd('devis',r));
-  if(peutVoir('devis')&&cde['PDF devis Axonaut'])cli.push(doc({ico:'pdf',lab:'Devis Axonaut',url:cde['PDF devis Axonaut']}));
-  if(D.arc)D.arc.filter(r=>lie(r,'Affaire')||txt(r['N° ARC'])==='ARC-'+n).sort(tri('arc')).forEach(r=>ligneEd('arc',r));
-  if(D.bl)D.bl.filter(r=>lie(r,'Affaire')||String(txt(r['N° BL'])).startsWith('BL-'+n+'-')).sort(tri('bl')).forEach(r=>ligneEd('bl',r));
-  if(cli.length)G.push(['Commande client',cli]);
+  if(!estDv&&peutVoir('devis')&&cde['PDF devis Axonaut'])cli.push(doc({ico:'pdf',lab:'Devis Axonaut',url:cde['PDF devis Axonaut']}));
+  if(!estDv&&D.arc)D.arc.filter(r=>lie(r,'Affaire')||txt(r['N° ARC'])==='ARC-'+n).sort(tri('arc')).forEach(r=>ligneEd('arc',r));
+  if(!estDv&&D.bl)D.bl.filter(r=>lie(r,'Affaire')||String(txt(r['N° BL'])).startsWith('BL-'+n+'-')).sort(tri('bl')).forEach(r=>ligneEd('bl',r));
+  if(cli.length)G.push([estDv?'Offre KTE':'Commande client',cli]);
   /* 2. Commandes fournisseurs */
-  if(D.cf){const L=[];
+  if(!estDv&&D.cf){const L=[];
     for(const r of D.cf.filter(r=>lie(r,'Affaire')&&!/annul/i.test(txt(r.Statut))).sort(tri('cf'))){const num=txt(r['N° CF']),fo=txt(r.Fournisseur);
       L.push(doc({k:'cf',id:r.id,ico:'cf',lab:num,sous:fo,url:r.PDF||'',nom:num+'.pdf'}));
       if(r['Devis fournisseur (PDF)'])L.push(doc({ico:'pdf',lab:'Offre retenue'+(r['Réf. devis fournisseur']?' '+txt(r['Réf. devis fournisseur']):''),sous:fo,url:r['Devis fournisseur (PDF)'],ind:true}));
@@ -5226,7 +5290,12 @@ async function documentsAffaire(cde){
       if(dos)for(const f of fic)L.push(doc({ico:'pdf',lab:f,sous:'',url:dos.replace(/\/+$/,'')+'/'+encodeURIComponent(f),nom:f,ind:true}))}
     if(L.length)G.push(['Devis fournisseurs',L])}
   /* 4. Fiches atelier (liens dans les notes des tâches) puis PDF des tâches généré à partir de Baserow */
-  if(D.taches){const TT=D.taches.filter(r=>lie(r,'Commande')&&!/annul/i.test(txt(r.Statut)));
+  if(estDv){const vus=new Set(),L=[];
+    for(const u of String(txt(cde['Commentaire interne'])||'').match(/https?:\/\/[^\s<>"]+/g)||[]){const url=u.replace(/[).,;]+$/,'');if(vus.has(url))continue;vus.add(url);
+      const f=decodeURIComponent(url.split(/[?#]/)[0].split('/').pop()||'');if(!/\.[a-z0-9]{2,5}$/i.test(f))continue;
+      L.push(doc({ico:'pdf',lab:f.replace(/\.[a-z0-9]+$/i,''),sous:'',url,nom:f}))}
+    if(L.length)G.push(['Chiffrage',L])}
+  if(!estDv&&D.taches){const TT=D.taches.filter(r=>lie(r,'Commande')&&!/annul/i.test(txt(r.Statut)));
     const FA=[],vus=new Set();let dosFA='';
     for(const r of TT)for(const x of fichesNotes(r.Notes)){if(vus.has(x.url))continue;vus.add(x.url);if(!dosFA&&/sharepoint\.com/i.test(x.url))dosFA=x.url.split(/[?#]/)[0].replace(/\/[^\/]*$/,'');
       FA.push(doc({ico:'pdf',lab:x.value==='RC'?'Rapport de contrôle':x.value==='Plan contrôle'?'Plan de contrôle':'Fiche '+x.value,gras:true,sous:x.fichier,url:x.url,nom:x.fichier,fa:/^FA_.+\.pdf$/i.test(x.fichier)?x.fichier:''}))}
@@ -5234,8 +5303,8 @@ async function documentsAffaire(cde){
     if(TT.length)G.push(['Tâches',[doc({ico:'taches',lab:`Tâches ${n}`,sous:`${TT.length} tâche(s) – PDF généré`,gen:()=>pdfTaches(cde,TT),nom:`Taches_${n}.pdf`})]])}
   /* 5. Synthèse */
   const sy=[];
-  if(cde['Synthèse PDF'])sy.push(doc({ico:'pdf',lab:'Synthèse des pièces'+(cde['Synthèse version']?' v.'+nb(cde['Synthèse version']):''),url:cde['Synthèse PDF']}));
-  if(cde['Synthèse Excel'])sy.push(doc({ico:'dl',lab:'Synthèse des pièces (Excel)',url:cde['Synthèse Excel']}));
+  if(!estDv&&cde['Synthèse PDF'])sy.push(doc({ico:'pdf',lab:'Synthèse des pièces'+(cde['Synthèse version']?' v.'+nb(cde['Synthèse version']):''),url:cde['Synthèse PDF']}));
+  if(!estDv&&cde['Synthèse Excel'])sy.push(doc({ico:'dl',lab:'Synthèse des pièces (Excel)',url:cde['Synthèse Excel']}));
   if(sy.length)G.push(['Synthèse',sy]);
   DOCS_AFF=docs;
   const btn=(d,i)=>d.gen?`<button class="btn" style="padding:3px 9px" data-dl="${i}" title="Générer et télécharger le PDF">${ico('dl')}PDF</button>`
@@ -5252,7 +5321,7 @@ async function documentsAffaire(cde){
         :d.url?`<a href="${esc(d.url)}" target="_blank" style="color:var(--txt);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="Ouvrir ${esc(d.nom||d.lab)}">${ico(d.ico)}<span style="margin-left:6px">${d.gras?`<b>${esc(d.lab)}</b>`:esc(d.lab)}</span> <span class="mut">${esc(d.sous||'')}</span></a>`
         :`<span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(d.lab)}">${ico(d.ico)}<span style="margin-left:6px">${esc(d.lab)}</span> <span class="mut">${esc(d.sous||'')}</span></span>`;
       h+=`<div class="lien" style="justify-content:space-between;${d.ind?'padding-left:34px':''}">${lab}${d.fa&&peutEcrire('taches')?`<span style="display:flex;gap:4px;flex:none"><button class="btn vert" style="padding:3px 7px" data-fa="${esc(d.fa)}" title="Rouvrir et modifier cette fiche">${ico('crayon')}</button>${btn(d,i)}</span>`:btn(d,i)}</div>`}}
-  $('docsAff').innerHTML=h||'<div class="c mut">Aucun document pour cette affaire.</div>';
+  $('docsAff').innerHTML=h||`<div class="c mut">Aucun document pour ce${estDv?' devis':'tte affaire'}.</div>`;
   $('docsAff').querySelectorAll('[data-dl]').forEach(b=>b.onclick=e=>{const d=DOCS_AFF[+b.dataset.dl];if(d?.gen){e.preventDefault();telechargerDoc(d).catch(er=>toast('Échec : '+er.message,true))}});
   if($('dlTout'))$('dlTout').onclick=()=>toutTelecharger(DOCS_AFF);
   $('docsAff').querySelectorAll('[data-fa]').forEach(b=>b.onclick=e=>{e.preventDefault();e.stopPropagation();creerTacheFiche(cde,'fiche',b.dataset.fa).catch(er=>toast('Erreur : '+er.message,true))});
