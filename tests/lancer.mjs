@@ -220,6 +220,7 @@ await page.evaluate(() => localStorage.setItem('akteev_etat', JSON.stringify({ t
 await page.reload(); await attendre(800);
 r = await aller('#/taches'); ecranOk('Un état enregistré incomplet (ancienne version) ne casse pas la liste des tâches', r);
 r = await aller('#/devis'); ecranOk('… ni celle des devis', r);
+verif('« Éditer la commande » n’ouvre plus le PDF une fois enregistré dans SharePoint (règle du 14/12/2026)', await page.evaluate(() => { const f = String(cfEditer); return !/window\.open\(/.test(f) && /if\(!lien\)\{[^}]*a\.click\(\)/.test(f); }));
 
 // 5. Contrôles globaux sur tout le parcours
 console.log('\n5. Contrôles sur tout le parcours');
