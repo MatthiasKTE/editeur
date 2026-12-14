@@ -188,6 +188,36 @@ tr[data-ax]{cursor:pointer}tr[data-ax].sel td{background:#E8F0FE;font-weight:600
 .ligneDb .x small{color:var(--mut);margin-left:6px}
 /* ---------- Fiche ---------- */
 .fiche{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px;align-items:start}
+/* Fiche affaire (14/12/2026) : client + expédition en tête, pièces à réaliser, documents fixes à droite */
+.affTete{display:flex;flex-direction:column;min-width:0}
+.affTete h1{font-size:25px;line-height:1.15}
+.affTete .sous{margin-top:2px}
+.affExp{background:var(--accentL);border:1px solid #C9DAFB;border-radius:10px;padding:6px 16px;text-align:center;line-height:1.25}
+.affExp span{display:block;font-size:11.5px;color:var(--mut);font-weight:600}
+.affExp b{font-size:20px;color:#1D4FC4;white-space:nowrap}
+.affExp em{display:block;font-style:normal;font-size:11.5px;color:var(--mut)}
+.affExp.vide b{color:var(--mut);font-size:15px}
+.fiche.aff .cote{position:sticky;top:0;max-height:calc(100vh - 82px);overflow-y:auto}
+.pzAff h3{font-size:15px;margin:0;padding:12px 16px;border-bottom:1px solid var(--trait);display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.pzAff .recap{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}
+.pzAff table{width:100%;border-collapse:collapse}
+.pzAff th,.pzAff td{padding:5px 9px;text-align:left;border-bottom:1px solid var(--trait);vertical-align:middle}
+.pzAff thead th{font-size:11.5px;color:var(--mut);font-weight:600;background:#FAFBFD;white-space:nowrap}
+.pzAff tr.tot th{background:#fff;color:var(--txt);font-size:14px;font-weight:700;border-bottom:0;padding-bottom:1px}
+.pzAff tr.tot th small{display:block;font-size:11px;color:var(--mut);font-weight:500}
+.pzAff .n{text-align:right;white-space:nowrap}
+.pzAff td.pzVig{width:52px;padding:4px 6px}
+.pzAff td.pzVig img,.pzAff td.pzVig i{width:42px;height:42px;display:block;object-fit:contain;border:1px solid var(--trait);border-radius:6px;background:#fff}
+.pzAff td.pzVig i{background:#F6F8FB}
+.pzAff td.pzVig img:hover{position:relative;z-index:5;transform:scale(4);transform-origin:left center;box-shadow:0 6px 20px rgba(0,0,0,.18)}
+.pzAff .rep{font-weight:600;color:var(--mut)}
+.pzAff .des small{display:block;color:var(--mut);font-size:12px}
+.pzAff tr.frais td{color:var(--mut);font-size:12.5px}
+.lieu{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:6px;white-space:nowrap;background:#F1F5F9;color:#475569;margin:1px 3px 1px 0}
+.lieu.u{background:#E0ECFF;color:#1D4FC4}.lieu.t{background:#D5F5EE;color:#0F766E}.lieu.r{background:#FFEDD5;color:#C2410C}
+.lieu.k{background:#FEE2E2;color:#B91C1C}.lieu.p{background:#EDE9FE;color:#6D28D9}.lieu.f{background:#FCE7F3;color:#9D174D}.lieu.x{background:#FEF3C7;color:#92400E}
+.recap .lieu{font-weight:500}
+details.affDet>summary{padding:13px 16px;cursor:pointer;font-weight:600}
 .form{padding:6px 20px 18px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 22px}
 .form .ch{padding:9px 0;border-bottom:1px solid #F0F2F6;min-width:0}
 .form .ch.plein{grid-column:1/-1}
@@ -293,6 +323,7 @@ body.deconnecte #side,body.deconnecte #top{display:none}
 .formU input,.formU select{width:100%;border:1px solid var(--trait);border-radius:7px;padding:7px 9px;margin-top:3px}
 .droits td{font-size:12.5px}
 #cfg input{width:100%;border:1px solid var(--trait);border-radius:8px;padding:9px 11px;margin:12px 0}
+@media (max-width:700px){.fiche.aff{grid-template-columns:1fr}.fiche.aff .cote{position:static;max-height:none;order:-1}}
 /* ---------- Écrans étroits ---------- */
 @media (max-width:900px){
   #side{position:fixed;left:-240px;z-index:80;transition:left .2s}
@@ -300,6 +331,7 @@ body.deconnecte #side,body.deconnecte #top{display:none}
   #top .burger{display:block}
   #main{padding:16px}
   .fiche{grid-template-columns:1fr}
+  .fiche.aff{grid-template-columns:minmax(0,1fr) 240px;gap:12px}
   .form{grid-template-columns:1fr}
   .grille{grid-template-columns:1fr}
   .outils .rech input{width:170px}
@@ -4061,6 +4093,86 @@ function piecesDetail(r,cde,SY,DV,LD){
   if(cmd.length)return fin(cmd,srcC+(global||n>0?'':' – répartition par tâche non connue'),!global&&!(n>0));
   if(n>0)return{txt:`${nb(n)} ${n>1?'pcs':'pc'}`,info:`${nb(n)} ${n>1?'pcs':'pc'} (quantité écrite dans les notes de la tâche)`,src:'notes'};
   return{txt:'',info:''}}
+/* ---------- Fiche affaire (14/12/2026, demande de Matthias) ----------
+   En tête : le client (gros) et la date d'expédition = échéance de la tâche « Expédition » (non annulée), à défaut
+   « Date Livraison » de la commande. Dessous : les pièces à réaliser = lignes de l'ARC (sinon du devis), frais à part,
+   avec vignette (« Vignette PDF », sinon PNG SharePoint 02_Chiffrage/Vignettes par repère), quantité, prix, et le lieu
+   de réalisation de chaque repère : 1. synthèse pièces (Intervenant, sinon Étape) ; 2. tâches de la commande (type de
+   tâche, repères cités dans les notes : Fraisage → Usinage) ; 3. lignes des commandes fournisseurs (« _Rep06 » → nom du
+   fournisseur) ; sinon « À définir ». Totaux en haut des colonnes : nb de réf., nb de pièces, montant HT.
+   Puis les onglets (Tâches en premier), les champs de la commande repliés, et les documents fixes à droite. */
+const AFF_JOURS=['dim.','lun.','mar.','mer.','jeu.','ven.','sam.'];
+function affDateLongue(d){const m=String(d||'').match(/^(\d{4})-(\d{2})-(\d{2})/);if(!m)return dfr(d);const x=new Date(+m[1],+m[2]-1,+m[3]);return`${AFF_JOURS[x.getDay()]} ${m[3]}/${m[2]}/${m[1]}`}
+function affExpedition(cde){
+  const T=(S.rows[MODS.taches.t]||[]).filter(r=>ids(r.Commande).includes(cde.id)&&!/annul/i.test(txt(r.Statut))&&/exped/.test(norm(txt(r['Type de tâche'])+' '+txt(r['Libellé'])))&&r['Échéance']);
+  const d=T.map(r=>String(r['Échéance']).slice(0,10)).sort()[0];
+  if(d)return{d,src:'tache'};
+  const l=String(cde['Date Livraison']||'').slice(0,10);return l?{d:l,src:'livraison'}:null}
+function affTete(row){
+  const bits=[txt(row['N° affaire'])?`<b style="color:var(--txt)">${esc(txt(row['N° affaire']))}</b>`:'',txt(row['N° Cde Client'])?'Cde client '+esc(txt(row['N° Cde Client'])):'',
+    esc(String(txt(row.Objet)||'').slice(0,110)),txt(row['Référent KTE'])?'Référent '+esc(txt(row['Référent KTE'])):''].filter(Boolean);
+  return`<div class="affTete"><h1>${esc(txt(row.Client)||titre(MODS.commandes.t,row))}</h1><span class="sous">${bits.join(' · ')}</span></div>`}
+function affExpBloc(row){
+  const e=affExpedition(row),l=String(row['Date Livraison']||'').slice(0,10);
+  if(!e)return`<div class="affExp vide" title="Ni tâche « Expédition » ni date de livraison"><span>Expédition</span><b>à définir</b></div>`;
+  const sous=e.src==='tache'?(l&&l!==e.d?'livraison client '+dfr(l):'tâche Expédition'):'date de livraison (pas de tâche Expédition)';
+  return`<div class="affExp" title="${e.src==='tache'?'Échéance de la tâche « Expédition »':'Pas de tâche « Expédition » : date de livraison de la commande'}"><span>Expédition</span><b>${esc(affDateLongue(e.d))}</b><em>${esc(sous)}</em></div>`}
+const affNRep=v=>{const t=String(v??'').trim().replace(/^rep\.?\s*/i,'').replace(/^0+(?=\d)/,'');return/^\d+$/.test(t)?+t:t};
+function affLieuNom(s){const n=norm(s).trim();if(!n)return'';
+  if(/fraisage fil|electro|erosion|\bedm\b/.test(n))return'Fraisage fil';if(/fraisage|usinage/.test(n))return'Usinage';if(/tournage/.test(n))return'Tournage';
+  for(const f of ['Rogle','Tengkoo','Preciz','Kingvow','Ruichi'])if(n.includes(f.toLowerCase()))return f;
+  if(/coste/.test(n))return'Coste';return String(s).trim().replace(/^./,c=>c.toUpperCase())}
+const affLieuCl=l=>({Usinage:'u',Tournage:'t',Rogle:'r',Tengkoo:'k',Preciz:'p','Fraisage fil':'f','À définir':'x'})[l]||'';
+function affLieux(cde){
+  const M=new Map(),aj=(rep,l,src)=>{if(rep===''||!l)return;if(!M.has(rep))M.set(rep,{src,l:[]});const o=M.get(rep);if(o.src!==src)return;if(!o.l.includes(l))o.l.push(l)};
+  // 1. synthèse pièces
+  for(const x of (S.rows[MODS.synthese.t]||[]))if(ids(x.Affaire).includes(cde.id)&&!/annul/i.test(txt(x.Statut))){
+    const et=txt(x['Étape']);if(/contr|exped|livr|emball/.test(norm(et))&&!txt(x.Intervenant))continue;
+    const r=affNRep(x.Rep);if(r!==''&&(!M.has(r)||M.get(r).src==='syn'))aj(r,affLieuNom(txt(x.Intervenant)||et),'syn')}
+  // 2. tâches de la commande (repères cités dans les notes)
+  for(const t of (S.rows[MODS.taches.t]||[]))if(ids(t.Commande).includes(cde.id)&&!/annul/i.test(txt(t.Statut))){
+    const ty=String(txt(t['Type de tâche'])||String(txt(t['Libellé'])).replace(/^\S+\s*[–-]\s*/,'')).trim();if(PZ_GLOBAL.test(norm(ty)))continue;
+    const l=affLieuNom(ty);for(const r of pzReperes(txt(t.Notes)).pos)if(!M.has(r)||M.get(r).src==='tache')aj(r,l,'tache')}
+  // 3. lignes des commandes fournisseurs
+  for(const c of (S.rows[MODS.cf.t]||[]))if(ids(c.Affaire).includes(cde.id)&&!/annul/i.test(txt(c.Statut))){
+    const four=affLieuNom(txt(c.Fournisseur));if(!four)continue;
+    for(const li of (c.Lignes||[]))for(const m of String(li.value||'').matchAll(/rep(?:[eè]re)?\.?\s*0*(\d{1,3})(?!\d)/gi)){const r=+m[1];if(!M.has(r)||M.get(r).src==='cf')aj(r,four,'cf')}}
+  return M}
+function affPieces(cde){
+  const ord=(a,b)=>(+a.Ordre||0)-(+b.Ordre||0)||a.id-b.id;
+  const AR=(S.rows[MODS.arc.t]||[]).filter(a=>!/annul/i.test(txt(a.Statut))&&(ids(a.Affaire).includes(cde.id)||ids(cde.ARC).includes(a.id)));
+  let L=(S.rows[1261373]||[]).filter(l=>ids(l.ARC).some(i=>AR.some(a=>a.id===i))).sort(ord),src='ARC';
+  if(!L.length){const LD=new Map((S.rows[1261171]||[]).map(x=>[x.id,x]));
+    const dv=(S.rows[MODS.devis.t]||[]).filter(d=>ids(cde.Devis).includes(d.id)||ids(d.Commande).includes(cde.id));
+    L=dv.flatMap(d=>{const li=ids(d['Lignes de devis']).map(i=>LD.get(i)).filter(Boolean);return li.length?li:(S.rows[1261171]||[]).filter(x=>ids(x.Devis).includes(d.id))}).sort(ord);src='devis'}
+  const lx=affLieux(cde),P=[],F=[];
+  for(const l of L){const des=String(txt(l.Description)||'').trim(),q=+l['Quantité']||0,pu=+l['Prix unitaire HT']||0,mt=l['Montant HT']!=null&&l['Montant HT']!==''?+l['Montant HT']:q*pu;
+    const o={id:l.id,rep:affNRep(l.Rep),des:des.split('\n')[0],pre:String(txt(l['Précisions'])||txt(l['Matière'])||'').split('\n')[0],q,pu,mt,vig:/^data:image\//.test(String(l['Vignette PDF']||''))?l['Vignette PDF']:''};
+    if(AFF_FRAIS.test(des)){F.push(o);continue}
+    const x=o.rep!==''?lx.get(o.rep):null;o.lieux=x?x.l:['À définir'];o.lsrc=x?x.src:'';P.push(o)}
+  return{P,F,src}}
+function affPiecesCarte(cde){try{
+  const {P,F,src}=affPieces(cde),mt=montants();
+  if(!P.length&&!F.length)return`<div class="card pzAff"><h3>Pièces à réaliser</h3><div class="vide">Aucune ligne d’ARC ni de devis pour cette commande.</div></div>`;
+  const nq=P.reduce((a,x)=>a+x.q,0),tot=[...P,...F].reduce((a,x)=>a+x.mt,0),R={};
+  P.forEach(x=>x.lieux.forEach(l=>{R[l]=R[l]||{r:0,q:0};R[l].r++;R[l].q+=x.q}));
+  const SRC={syn:'synthèse pièces',tache:'tâche de la commande',cf:'commande fournisseur'};
+  const recap=Object.entries(R).map(([l,o])=>`<span class="lieu ${affLieuCl(l)}">${esc(l)} · ${o.r} réf. · ${nb(o.q)} pcs</span>`).join('');
+  let h=`<div class="card pzAff" id="pzAff"><h3>Pièces à réaliser <span class="mut" style="font-weight:400;font-size:12px">(${src==='ARC'?'ARC':'devis'})</span><span class="recap">${recap}</span></h3><div class="tw"><table><thead>
+   <tr class="tot"><th></th><th>${P.length}<small>réf.</small></th><th></th><th></th><th class="n">${nb(nq)}<small>pièces</small></th>${mt?`<th></th><th class="n">${eur(tot)}<small>HT commande</small></th>`:''}</tr>
+   <tr><th>Vignette</th><th>Rep</th><th>Désignation</th><th>Réalisé par</th><th class="n">Qté</th>${mt?'<th class="n">PU HT</th><th class="n">Montant HT</th>':''}</tr></thead><tbody>`;
+  h+=P.map(x=>`<tr><td class="pzVig" ${x.rep!==''?`data-rep="${esc(x.rep)}"`:''}>${x.vig?`<img src="${esc(x.vig)}" alt="">`:'<i></i>'}</td><td class="rep">${esc(x.rep)}</td><td class="des">${esc(x.des)}${x.pre?`<small>${esc(x.pre.slice(0,100))}</small>`:''}</td>
+    <td>${x.lieux.map(l=>`<span class="lieu ${affLieuCl(l)}" title="${x.lsrc?'D’après : '+SRC[x.lsrc]:'Aucune synthèse, tâche ni commande fournisseur ne cite ce repère'}">${esc(l)}</span>`).join('')}</td>
+    <td class="n">${nb(x.q)}</td>${mt?`<td class="n">${eur(x.pu)}</td><td class="n">${eur(x.mt)}</td>`:''}</tr>`).join('');
+  h+=F.map(x=>`<tr class="frais"><td></td><td></td><td>${esc(x.des)}</td><td></td><td class="n"></td>${mt?`<td></td><td class="n">${eur(x.mt)}</td>`:''}</tr>`).join('');
+  return h+'</tbody></table></div></div>'}catch(e){console.warn('pièces affaire',e);return''}}
+async function affVignettesSP(cde){
+  if(!document.querySelector('#pzAff td.pzVig[data-rep] i')||!/^https?:/.test(String(cde['Dossier SharePoint']||'')))return;
+  const k='aff'+cde.id;
+  try{await cmpChargerVigSP({id:k,'Dossier SharePoint':cde['Dossier SharePoint']});const c=CMP_VIG[k];const map=(c&&(c.map||(c.prom?await c.prom.catch(()=>({})):null)))||{};
+    if(SALE?.row?.id!==cde.id)return;
+    document.querySelectorAll('#pzAff td.pzVig[data-rep]').forEach(td=>{if(!td.querySelector('i'))return;const u=map[+td.dataset.rep];if(u)td.innerHTML=`<img src="${esc(u)}" alt="">`})}
+  catch(e){console.warn('vignettes affaire',e.message)}}
 /* Fiche tâche : encadré « Pièces à fabriquer » (détail par repère et source des quantités). */
 function pzCarte(row){try{
   const C=new Map((S.rows[MODS.commandes.t]||[]).map(c=>[c.id,c])),cde=ids(row.Commande).map(i=>C.get(i)).filter(Boolean);
@@ -4342,6 +4454,7 @@ async function vueFiche(k,id){
   if(!S.rows[m.t])chargement();
   await charger(m.t);
   if(k==='taches'&&peutVoir('cf'))await Promise.all([MODS.cf.t,MODS.fournisseurs.t].map(t=>charger(t).catch(()=>{})));
+  if(k==='commandes'&&id!=='nouveau')await Promise.all([MODS.taches.t,MODS.synthese.t,MODS.devis.t,1261171,MODS.arc.t,1261373,...(peutVoir('cf')?[MODS.cf.t]:[])].map(t=>charger(t).catch(()=>{})));
   if(k==='taches'&&id!=='nouveau')await Promise.all([MODS.commandes.t,MODS.synthese.t,MODS.devis.t,1261171,MODS.arc.t,1261373].map(t=>charger(t).catch(()=>{})));
   const sc=sch(m.t),nouveau=id==='nouveau';
   let row=nouveau?{}:S.rows[m.t].find(r=>r.id==id);
@@ -4375,9 +4488,10 @@ function dessinerFiche(){
   const stF=m.statut&&sc.par[m.statut];
   const lienEditeur=m.editeur&&!nouveau&&row[m.num]?`${EDITEUR}?${m.editeur}=${encodeURIComponent(txt(row[m.num]))}`:null;
   const devisCde=k==='commandes'&&!nouveau?(row['Devis']?.[0]?.value||txt(row['N° affaire'])):null;
-  let h=`<div class="entete"><a class="btn" href="#/${k}" title="Retour à la liste">${ico('retour')}</a><h1>${esc(nom)}</h1>
+  const affV=k==='commandes'&&!nouveau;
+  let h=`<div class="entete"><a class="btn" href="#/${k}" title="Retour à la liste">${ico('retour')}</a>${affV?affTete(row):`<h1>${esc(nom)}</h1>`}
     ${stF&&!nouveau&&!ecr?badge(val(m.statut)):''}${stF&&!nouveau&&ecr?`<span class="selStatut" title="Changer le statut">${badge(val(m.statut))||'<span class="badge">—</span>'} <span class="mut" style="font-size:11px">▾</span><select id="selSt">${(stF.select_options||[]).map(o=>`<option value="${o.id}" ${val(m.statut)?.id===o.id?'selected':''}>${esc(o.value)}</option>`).join('')}</select></span>`:''}
-    <span class="sous">${!nouveau&&row['Client']?.length&&k!=='clients'?esc(txt(row.Client)):''}</span>
+    ${affV?affExpBloc(row):`<span class="sous">${!nouveau&&row['Client']?.length&&k!=='clients'?esc(txt(row.Client)):''}</span>`}
     <div class="act">${k==='depot'&&!nouveau?boutonsDepot(row,true):''}${k==='bl'&&!nouveau?boutonPdfBL(row,true):''}${k==='bl'&&!nouveau?boutonExpBL(row):''}${k==='ffact'&&!nouveau?boutonPdfFfact(row):''}${lienEditeur&&k!=='devis'?`<a class="btn ${k==='bl'?'':'p'}" href="${lienEditeur}" target="_blank">${ico('ext')}Ouvrir dans l’éditeur</a>`:''}
     ${k==='taches'&&!nouveau?fichesTache(row).map(x=>`<a class="btn p" href="${esc(x.url)}" ${/^https?:/.test(x.url)?'target="_blank"':''} title="${esc(x.fichier)}">${ico('pdf')}${x.cf||/^CF-/i.test(x.value)||x.value==='RC'||x.value==='Plan contrôle'?esc(x.value):'Fiche '+esc(x.value)}</a>${/^FA_.+\.pdf$/i.test(x.fichier)&&peutEcrire('taches')&&ids(row.Commande).length?`<button class="btn vert" data-fat="${esc(x.fichier)}" title="Rouvrir et modifier ${esc(x.fichier)}">${ico('crayon')}Modifier</button>`:''}`).join(''):''}
     ${/* Devis : ordre de travail = comparatif SST → éditeur → réponse au client, dégradé de bleu clair → bleu Akteev */''}
@@ -4398,12 +4512,13 @@ function dessinerFiche(){
     ${!nouveau&&m.editeur!=='devis'&&k!=='referents'?'':''}
     ${k==='nc'&&!nouveau&&peutEcrire('nc')&&!/^annul/i.test(txt(row.Statut))?`<button class="btn" id="bNcSup" style="color:var(--err)" title="Doublon, erreur de saisie… : la NC passe au statut Annulée et sort des listes et de la synthèse (retrouvable par « Afficher supprimées »)">✕ Supprimer la NC</button>`:''}
     ${!nouveau&&estAdmin()?`<a class="btn" href="https://baserow.io/database/592007/table/${t}/row/${row.id}" target="_blank" title="Ouvrir la ligne dans Baserow">Baserow ↗</a>`:''}</div></div>
-  <div class="fiche"><div>
+  <div class="fiche${affV?' aff':''}"><div>
    ${k==='taches'&&!nouveau?pzCarte(row):''}
-   <div class="card">${ecr?`<div class="form">${ed.map(f=>champ(f)).join('')}</div>`:''}
+   ${affV?affPiecesCarte(row)+`<div class="card" style="margin-top:16px" id="liees"></div><details class="card affDet" style="margin-top:16px"><summary>Détails de la commande</summary>`:''}
+   <div class="card"${affV?' style="border:0;box-shadow:none"':''}>${ecr?`<div class="form">${ed.map(f=>champ(f)).join('')}</div>`:''}
    ${ro.length&&!nouveau?(()=>{const bloc=`<div class="form">${ro.map(f=>`<div class="ch ${f.type==='file'||f.type==='long_text'||String(txt(row[f.name])).length>60?'plein':''}"><label>${esc(f.name)}</label><div class="ro">${rendu(f,row[f.name])}</div></div>`).join('')}</div>`;return ecr?`<details class="calc"><summary>Champs calculés et pièces jointes (${ro.length})</summary>${bloc}</details>`:bloc})():''}
    </div>
-   ${!nouveau&&m.liees?`<div class="card" style="margin-top:16px" id="liees"></div>`:''}
+   ${affV?'</details>':!nouveau&&m.liees?`<div class="card" style="margin-top:16px" id="liees"></div>`:''}
   </div><div class="cote">${cote(k,row,nouveau)}</div></div>`;
   $('main').innerHTML=h;
   brancherChamps();
@@ -4428,6 +4543,7 @@ function dessinerFiche(){
   if($('bExp'))$('bExp').onclick=()=>fenetreExpedition(SALE.row).catch(e=>toast('Erreur : '+e.message,true));
   if($('selSt'))$('selSt').onchange=async e=>{const o=stF.select_options.find(x=>x.id==e.target.value);try{const r=await changerStatut(k,SALE.row,o.id,o.value);SALE.row=r;delete SALE.draft[m.statut];dessinerFiche()}catch(er){toast('Échec : '+er.message,true)}};
   if(!nouveau&&m.liees)dessinerLiees(0);
+  if(affV)affVignettesSP(row);
   if(!nouveau&&k==='commandes')documentsAffaire(row).catch(e=>{if($('docsAff'))$('docsAff').innerHTML=`<div class="c mut">${esc(e.message)}</div>`});
   barre();
 }
