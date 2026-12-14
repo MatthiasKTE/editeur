@@ -55,6 +55,7 @@ textarea.ed{resize:none;overflow:hidden;min-height:20px}
 #tb .po.prec{display:none}
 @media print{#tb .po.prec{display:block!important;font-weight:normal;font-size:12px}#tb .po.desig{display:block!important}}
 input.ed.num{text-align:right}
+#tb .vue.vueN{text-align:right;white-space:nowrap}
 .titre .ed{text-align:right}
 .mini{border:0;background:none;cursor:pointer;color:#999;font-size:14px;padding:0 2px}.mini:hover{color:#c00}
 #ajout{margin-top:6px;border:1px dashed var(--bleu);color:var(--bleu);background:#fff;padding:5px 10px;border-radius:4px;cursor:pointer}
@@ -477,7 +478,12 @@ function dessinerLignes(){
       const maj=()=>{v.innerHTML=t.value.trim()?riche(t.value):`<span class="aide">${esc(t.placeholder)}</span>`};maj();t.addEventListener('input',maj);
       v.onclick=()=>{v.style.display='none';t.classList.add('edit');auto(t);t.focus()};
       t.addEventListener('blur',()=>{t.classList.remove('edit');v.style.display='';maj()})});
-    cols.forEach((c,k)=>{ins[k].value=c[2].includes('q')&&l[c[0]]!=null&&l[c[0]]!==''?String(+l[c[0]]):(l[c[0]]??'');ins[k].oninput=()=>{l[c[0]]=ins[k].value;l._m=1;totaux();marquer()}});
+    cols.forEach((c,k)=>{ins[k].value=c[2].includes('q')&&l[c[0]]!=null&&l[c[0]]!==''?String(+l[c[0]]):(l[c[0]]??'');ins[k].oninput=()=>{l[c[0]]=ins[k].value;l._m=1;totaux();marquer()};
+      // Prix unitaire affiché avec séparateur de milliers (règle du 14/12/2026) ; clic → saisie dans le champ numérique
+      if(c[2]==='n'){const inp=ins[k],v=document.createElement('div');v.className='vue vueN';inp.after(v);inp.style.display='none';
+        v._maj=()=>{v.textContent=inp.value===''?'—':eur(inp.value,decPrix())};
+        v.onclick=()=>{v.style.display='none';inp.style.display='';inp.focus()};
+        inp.addEventListener('blur',()=>{inp.style.display='none';v.style.display='';totaux()})}});
     b[0].onclick=()=>{if(i>0){[lignes[i-1],lignes[i]]=[lignes[i],lignes[i-1]];lignes.forEach(x=>x._m=1);dessinerLignes();marquer()}};
     b[1].onclick=()=>{if(i<lignes.length-1){[lignes[i+1],lignes[i]]=[lignes[i],lignes[i+1]];lignes.forEach(x=>x._m=1);dessinerLignes();marquer()}};
     b[2].onclick=()=>{if(confirm('Supprimer cette ligne ?')){if(l.id)supprimees.push(l.id);lignes.splice(i,1);dessinerLignes();marquer()}};
@@ -494,7 +500,7 @@ function totaux(){
     $('nbArt').textContent=nb(lignes.reduce((s,l)=>s+(+l['Quantité livrée']||0),0));
     return;
   }
-  let ht=0;const dp=decPrix();
+  let ht=0;const dp=decPrix();document.querySelectorAll('#tb .vueN').forEach(x=>x._maj&&x._maj());
   lignes.forEach((l,i)=>{const m=(+l['Prix unitaire HT']||0)*(+l['Quantité']||0);ht+=m;if(mts[i])mts[i].textContent=eur(m,dp)});
   ht=Math.round(ht*100)/100;const tv=tvaDoc(clients.find(x=>x.id==$('fClient').value));$('totHT').textContent=eur(ht);$('libTVA').textContent=tv.lib;$('totTVA').textContent=eur(ht*tv.taux);$('totTTC').textContent=eur(ht*(1+tv.taux));
   $('mentTVA').textContent=tv.mention||tv.alerte;$('mentTVA').style.color=tv.alerte?'#C0392B':'';
