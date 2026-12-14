@@ -270,8 +270,15 @@ let JETON=null;try{JETON=localStorage.getItem('kte_baserow_jeton')||null}catch(e
 let TYPE='devis',clients=[],refs=[],liste=[],cur=null,lignes=[],supprimees=[],sale=false;
 const D=()=>DOCS[TYPE];
 const $=id=>document.getElementById(id);
-const eur=x=>(Math.round((+x||0)*100)/100).toLocaleString('fr-FR',{minimumFractionDigits:2,maximumFractionDigits:2})+' €';
-const nb=x=>{const n=+x||0;return n.toLocaleString('fr-FR',{maximumFractionDigits:2})};
+// Prix (règle du 14/12/2026) : séparateur de milliers (espace insécable, écrit en espace simple dans le PDF :
+// l'espace fine de toLocaleString n'existe pas dans la police du PDF). Si aucun prix unitaire ni montant de ligne
+// n'a de centimes, les lignes s'affichent sans centimes (decPrix = 0) ; les totaux HT / TVA / TTC gardent toujours
+// les centimes. Une seule ligne avec centimes → centimes sur toutes les lignes.
+const sepMil=(n,dec)=>{const v=Math.round((+n||0)*100)/100;let [e,d]=Math.abs(v).toFixed(dec).split('.');e=e.replace(/\B(?=(\d{3})+(?!\d))/g,'\u00a0');return (v<0?'-':'')+e+(d?','+d:'')};
+const eur=(x,dec=2)=>sepMil(x,dec)+'\u00a0€';
+const nb=x=>{const v=Math.round((+x||0)*100)/100;return sepMil(v,Number.isInteger(v)?0:(Number.isInteger(v*10)?1:2))};
+const aCentimes=x=>Math.round((+x||0)*100)%100!==0;
+const decPrix=(ls=lignes)=>ls.some(l=>aCentimes(l['Prix unitaire HT'])||aCentimes((+l['Prix unitaire HT']||0)*(+l['Quantité']||0)))?2:0;
 const aujourd=()=>new Date().toISOString().slice(0,10);
 function msg(t,c){$('msg').textContent=t||'';$('msg').className=c||''}
 async function api(path,opt={},re=false){
@@ -487,8 +494,8 @@ function totaux(){
     $('nbArt').textContent=nb(lignes.reduce((s,l)=>s+(+l['Quantité livrée']||0),0));
     return;
   }
-  let ht=0;
-  lignes.forEach((l,i)=>{const m=(+l['Prix unitaire HT']||0)*(+l['Quantité']||0);ht+=m;if(mts[i])mts[i].textContent=eur(m)});
+  let ht=0;const dp=decPrix();
+  lignes.forEach((l,i)=>{const m=(+l['Prix unitaire HT']||0)*(+l['Quantité']||0);ht+=m;if(mts[i])mts[i].textContent=eur(m,dp)});
   ht=Math.round(ht*100)/100;const tv=tvaDoc(clients.find(x=>x.id==$('fClient').value));$('totHT').textContent=eur(ht);$('libTVA').textContent=tv.lib;$('totTVA').textContent=eur(ht*tv.taux);$('totTTC').textContent=eur(ht*(1+tv.taux));
   $('mentTVA').textContent=tv.mention||tv.alerte;$('mentTVA').style.color=tv.alerte?'#C0392B':'';
   const d=new Date($('fDate').value||Date.now());d.setDate(d.getDate()+(+$('fValid').value||10));
@@ -680,7 +687,7 @@ window.addEventListener('beforeprint',()=>{
     if(el.tagName==='SELECT')t=el.options[el.selectedIndex]?.text||'';
     else if(el.type==='date'&&t)t=new Date(t).toLocaleDateString('fr-FR');
     else if(el.dataset.vide&&!String(t).trim())t=el.dataset.vide;
-    else if(el.classList.contains('num')&&el.closest('td.n'))t=eur(t);
+    else if(el.classList.contains('num')&&el.closest('td.n'))t=eur(t,decPrix());
     else if(el.classList.contains('num'))t=nb(t);
     const sp=document.createElement('span');sp.className='po';
     if(el.tagName==='TEXTAREA')sp.innerHTML=riche(t);
@@ -990,7 +997,8 @@ async function construirePDF(){
   y+=6;
   const prix=D().prix,blPart=TYPE==='bl'&&partiel();
   let cols; // [titre, largeur, valeur(l,i)]
-  if(prix)cols=[['Prix unitaire',24,l=>eur(l['Prix unitaire HT'])],['Quantité',16,l=>nb(l['Quantité'])],['Montant HT',24,l=>eur((+l['Prix unitaire HT']||0)*(+l['Quantité']||0))]];
+  const dp=decPrix();
+  if(prix)cols=[['Prix unitaire',24,l=>eur(l['Prix unitaire HT'],dp)],['Quantité',16,l=>nb(l['Quantité'])],['Montant HT',24,l=>eur((+l['Prix unitaire HT']||0)*(+l['Quantité']||0),dp)]];
   else if(blPart)cols=[['Commandé',16,l=>nb(l['Quantité commandée'])],['Déjà livré',16,l=>nb(l['Déjà livré'])],['Livré',16,l=>nb(l['Quantité livrée'])],['Reste',24,l=>nb(Math.max(0,(+l['Quantité commandée']||0)-(+l['Déjà livré']||0)-(+l['Quantité livrée']||0)))]];
   else cols=[['Quantité',16,l=>nb(l['Quantité livrée'])]];
   const xV=G,wV=18,xD=G+wV,wD=DR-G-wV-cols.reduce((s,c)=>s+c[1],0);
