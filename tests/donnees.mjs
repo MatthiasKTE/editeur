@@ -86,7 +86,7 @@ const opt = (t, champ, val) => { const o = SCHEMA[t].champs.find((f) => f.name =
 const frDate = (d) => { const [a, m, j] = jour(d).split('-'); return `${j}/${m}/${a}`; };
 
 // Cas précis pour les règles métier (les numéros de ligne sont cités dans lancer.mjs)
-export const CAS = { devisEchuPetit: 12, devisRecentGros: 13, devisReactive: 14 };
+export const CAS = { devisEchuPetit: 12, devisRecentGros: 13, devisReactive: 14, affaire: 3, affaireExp: jour(5) };
 function scenarios(rows) {
   const D = '1261170', T = '1261600';
   const devis = (id, o) => Object.assign(rows[D].find((r) => r.id === id), { Statut: opt(D, 'Statut', 'Envoyé'), Commande: [], ARC: [], 'Contrôle version': '✔ À jour' }, o);
@@ -98,6 +98,21 @@ function scenarios(rows) {
   devis(CAS.devisReactive, { Date: jour(-70), 'Validé le': jour(-70) + 'T08:00:00Z', 'Total HT': '500', 'Commentaire interne': `Réactivé le ${frDate(-10)} (statut Envoyé).` });
   // Tâches : « Fait le » seulement pour les tâches faites
   for (const r of rows[T]) if (r.Statut?.value !== 'Fait') r['Fait le'] = null;
+  // Fiche affaire (14/12/2026) : commande 3 = 3 pièces (ARC) + 1 ligne de transport ; lieux venant de la synthèse (rep 29),
+  // d'une tâche (rep 4, Fraisage → Usinage) et d'une commande fournisseur (rep 6, Rogle) ; tâche Expédition dans 5 jours
+  const A = CAS.affaire, L = (r, c) => (r[c] || []).some((x) => x.id === A);
+  const ARC = '1261374', LA = '1261373', SY = '1265322', CF = '1263348';
+  for (const [t, c] of [[ARC, 'Affaire'], [T, 'Commande'], [SY, 'Affaire'], [CF, 'Affaire']]) for (const r of rows[t]) if (L(r, c)) r[c] = [];
+  for (const r of rows[LA]) if ((r.ARC || []).some((x) => x.id === A)) r.ARC = [];
+  Object.assign(rows[ARC][A - 1], { Affaire: [{ id: A, value: 'D26T003' }], Statut: opt(ARC, 'Statut', 'Validé') });
+  const arcL = [{ id: A, value: 'ARC-D26T003' }];
+  [[4, 'Plaque fictive rep. 4', 1, 100], [6, 'Matrice fictive rep. 6', 2, 50], [29, 'Butée fictive rep. 29', 4, 10], ['', 'Transport', 1, 30]].forEach(([rep, d, q, pu], k) =>
+    Object.assign(rows[LA][k], { ARC: arcL, Rep: rep === '' ? null : String(rep), Description: d, Ordre: String(k + 1), 'Quantité': String(q), 'Prix unitaire HT': String(pu), 'Montant HT': String(q * pu), 'Précisions': 'Matière : acier fictif', 'Vignette PDF': '' }));
+  const cmd = [{ id: A, value: 'D26T003' }], ouvert = opt(T, 'Statut', 'En cours');
+  Object.assign(rows[T][4], { Commande: cmd, 'Type de tâche': [{ id: 1, value: 'Fraisage' }], 'Libellé': 'D26T003 – Fraisage', Notes: 'Rep 4 plaque fictive, 1 pc.', Statut: ouvert, 'Synthèse commande': [] });
+  Object.assign(rows[T][5], { Commande: cmd, 'Type de tâche': [{ id: 2, value: 'Expédition' }], 'Libellé': 'D26T003 – Expédition', Notes: '', Statut: ouvert, 'Échéance': CAS.affaireExp, 'Synthèse commande': [] });
+  Object.assign(rows[SY][6], { Affaire: cmd, Rep: '29', 'Étape': opt(SY, 'Étape', 'Tournage'), Intervenant: [], Statut: opt(SY, 'Statut', 'Commandé') });
+  Object.assign(rows[CF][4], { Affaire: cmd, Statut: opt(CF, 'Statut', 'Validée'), Fournisseur: [{ id: 1, value: 'Rogle' }], Lignes: [{ id: 1, value: 'Die (D26T003_Rep06)' }] });
   // Factures fournisseurs : la 1 a un lien SharePoint (bouton « Ouvrir le PDF »), la 2 aucun (11/12/2026)
   const FF = '1318208';
   if (rows[FF]) { rows[FF][0]['Chemin fichier'] = 'https://exemple.test/factures/F1.pdf'; rows[FF][1]['Chemin fichier'] = ''; rows[FF][1].PDF = []; }
