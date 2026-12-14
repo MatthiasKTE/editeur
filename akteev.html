@@ -5661,7 +5661,8 @@ async function retrouverMail(j,ews){
    Kevin Thibault et Nicolas Aumont tutoyés (05/11/2026). */
 const TON_CONTACTS=[{n:/fouray/i,p:'Michael',tu:1},{n:/mertz/i,p:'Mikael',tu:0},{n:/billaud/i,p:'Anne',tu:1},{n:/gu[eé]rin/i,p:'Benoît',tu:1},
   {n:/thibault/i,p:'Kevin',tu:1},{n:/aumont/i,p:'Nicolas',tu:1},
-  {n:/foulques|aeroservices@/i,p:'Fred',tu:1},{n:/vannier/i,p:'Monsieur Vannier',tu:0}];
+  {n:/foulques|aeroservices@/i,p:'Fred',tu:1},{n:/vannier/i,p:'Monsieur Vannier',tu:0},
+  {n:/demmerle/i,p:'Emilie',tu:0}];  // Emilie Demmerle (Magna, assistante achat) : prénom + vouvoiement (Matthias, 14/12/2026)
 // Tutoiement par société (règle validée le 19/11/2026 + Shapers 27/11/2026, intégrée le 08/12/2026) : nom / code client ou domaine e-mail
 const TON_SOCIETES=/coste|sothim|a[ée]ro ?services|edalis|oratech|europe ?technologies|\badi\b|shapers/i;
 function prenomDe(c){const nom=String(c?.name||'').trim(),adr=String(c?.address||'').toLowerCase();
