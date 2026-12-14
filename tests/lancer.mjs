@@ -113,6 +113,29 @@ verif('… et icône d’ouverture à côté du champ « Chemin fichier »', ico
 r = await aller('#/ffact/2');
 verif('Facture sans PDF : bouton « Pas de PDF » grisé', await page.evaluate(() => [...document.querySelectorAll('#main button[disabled]')].some((b) => /Pas de PDF/.test(b.textContent))));
 
+// Fiche affaire (14/12/2026) : client + expédition en tête, pièces avec lieux et totaux, onglets, documents à droite
+r = await aller('#/commandes/' + CAS.affaire);
+const fa = await page.evaluate(() => {
+  const t = document.querySelector('#pzAff'), lig = t ? [...t.querySelectorAll('tbody tr:not(.frais)')] : [];
+  const lieu = (rep) => lig.find((tr) => tr.querySelector('.rep')?.textContent.trim() === rep)?.querySelector('.lieu')?.textContent.trim();
+  const tot = t ? [...t.querySelectorAll('tr.tot th')].map((th) => th.textContent.replace(/\s+/g, ' ').trim()).filter(Boolean) : [];
+  const ordre = [...document.querySelectorAll('#main .fiche > div:first-child > *')].map((e) => e.id || e.className);
+  return { n: lig.length, frais: t ? t.querySelectorAll('tr.frais').length : -1, l4: lieu('4'), l6: lieu('6'), l29: lieu('29'), tot,
+    exp: document.querySelector('.affExp b')?.textContent || '', h1: document.querySelector('.affTete h1')?.textContent || '',
+    docs: !!document.querySelector('.fiche.aff .cote #docsAff'), sticky: getComputedStyle(document.querySelector('.fiche.aff .cote')).position, ordre };
+});
+ecranOk('Fiche affaire : la page s’affiche sans erreur', r);
+verif('Fiche affaire : client en titre', /^C\d+/.test(fa.h1), fa.h1);
+const [ea, em, ej] = CAS.affaireExp.split('-');
+verif('… date d’expédition = échéance de la tâche « Expédition »', fa.exp.includes(`${ej}/${em}/${ea}`), fa.exp);
+verif('… 3 pièces listées, le transport à part', fa.n === 3 && fa.frais === 1, JSON.stringify(fa));
+verif('… lieu d’après la synthèse (rep 29 → Tournage)', fa.l29 === 'Tournage', String(fa.l29));
+verif('… lieu d’après une tâche (rep 4, Fraisage → Usinage)', fa.l4 === 'Usinage', String(fa.l4));
+verif('… lieu d’après une commande fournisseur (rep 6 → Rogle)', fa.l6 === 'Rogle', String(fa.l6));
+verif('… totaux en tête de colonne : 3 réf., 7 pièces, 270,00 € HT', fa.tot.join(' | ').replace(/\u202f|\u00a0/g, ' ') === '3réf. | 7pièces | 270,00 €HT commande', fa.tot.join(' | '));
+verif('… pièces, puis onglets (tâches), puis champs repliés', JSON.stringify(fa.ordre) === JSON.stringify(['pzAff', 'liees', 'card affDet']), JSON.stringify(fa.ordre));
+verif('… documents de l’affaire à droite, fixes au défilement', fa.docs && fa.sticky === 'sticky', fa.sticky);
+
 // 4. Règles métier d'affichage
 console.log('\n4. Règles métier');
 const tbl = async () => page.evaluate(() => [...document.querySelectorAll('#main table tbody tr')].map((tr) => tr.innerText).join('\n'));
