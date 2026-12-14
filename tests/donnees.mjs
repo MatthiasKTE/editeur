@@ -86,7 +86,7 @@ const opt = (t, champ, val) => { const o = SCHEMA[t].champs.find((f) => f.name =
 const frDate = (d) => { const [a, m, j] = jour(d).split('-'); return `${j}/${m}/${a}`; };
 
 // Cas précis pour les règles métier (les numéros de ligne sont cités dans lancer.mjs)
-export const CAS = { devisEchuPetit: 12, devisRecentGros: 13, devisReactive: 14, affaire: 3, affaireExp: jour(5) };
+export const CAS = { devisEchuPetit: 12, devisRecentGros: 13, devisReactive: 14, affaire: 3, affaireExp: jour(5), devis: 5, devisRecu: jour(-6) };
 function scenarios(rows) {
   const D = '1261170', T = '1261600';
   const devis = (id, o) => Object.assign(rows[D].find((r) => r.id === id), { Statut: opt(D, 'Statut', 'Envoyé'), Commande: [], ARC: [], 'Contrôle version': '✔ À jour' }, o);
@@ -113,6 +113,18 @@ function scenarios(rows) {
   Object.assign(rows[T][5], { Commande: cmd, 'Type de tâche': [{ id: 2, value: 'Expédition' }], 'Libellé': 'D26T003 – Expédition', Notes: '', Statut: ouvert, 'Échéance': CAS.affaireExp, 'Synthèse commande': [] });
   Object.assign(rows[SY][6], { Affaire: cmd, Rep: '29', 'Étape': opt(SY, 'Étape', 'Tournage'), Intervenant: [], Statut: opt(SY, 'Statut', 'Commandé') });
   Object.assign(rows[CF][4], { Affaire: cmd, Statut: opt(CF, 'Statut', 'Validée'), Fournisseur: [{ id: 1, value: 'Rogle' }], Lignes: [{ id: 1, value: 'Die (D26T003_Rep06)' }] });
+  // Fiche devis (14/12/2026) : devis 5 = 3 lignes ; Rogle a répondu (rep 1 retenu, rep 2 chiffré), Preciz en attente (aucun prix)
+  const DV = CAS.devis, LD = '1261171', CO = '1274941', PS = '1278828', dvL = [{ id: DV, value: 'D26T005' }];
+  for (const r of rows[LD]) if ((r.Devis || []).some((x) => x.id === DV)) r.Devis = [];
+  for (const t of [CO, PS]) for (const r of rows[t]) if ((r.Devis || []).some((x) => x.id === DV)) r.Devis = [];
+  Object.assign(rows[D][DV - 1], { 'Date réception': CAS.devisRecu, Statut: opt(D, 'Statut', 'Consultation SST'), 'Lignes de devis': [] });
+  [[1, 'Flasque fictive', 2, 300], [2, 'Bague fictive', 4, 0], [3, 'Tige fictive', 10, 0]].forEach(([rep, d, q, pv], k) =>
+    Object.assign(rows[LD][10 + k], { Devis: dvL, Rep: String(rep), Description: d, Ordre: String(k + 1), 'Quantité': String(q), 'Prix unitaire HT': pv ? String(pv) : null, 'Montant HT': pv ? String(q * pv) : null, 'Coût unitaire (interne)': null, 'Vignette PDF': '', Matière: 'acier fictif', Dimensions: '10 × 10' }));
+  Object.assign(rows[CO][10], { Devis: dvL, Fournisseur: [{ id: 1, value: 'Rogle' }], 'Réponse': opt(CO, 'Réponse', 'Offre reçue'), Devise: 'EUR' });
+  Object.assign(rows[CO][11], { Devis: dvL, Fournisseur: [{ id: 2, value: 'Preciz' }], 'Réponse': opt(CO, 'Réponse', 'En attente'), Devise: 'EUR' });
+  for (const r of rows[PS]) if ((r.Consultation || []).some((x) => x.id === 11 || x.id === 12)) r.Consultation = [];
+  [[11, 1, 120, true], [12, 2, 15, false]].forEach(([ld, rep, pu, ret], k) =>
+    Object.assign(rows[PS][10 + k], { Consultation: [{ id: 11, value: 'D26T005 – Rogle' }], Devis: dvL, 'Ligne de devis': [{ id: ld, value: '' }], Rep: String(rep), 'Quantité': '1', 'PU HT': String(pu), Devise: 'EUR', Retenu: ret }));
   // Factures fournisseurs : la 1 a un lien SharePoint (bouton « Ouvrir le PDF »), la 2 aucun (11/12/2026)
   const FF = '1318208';
   if (rows[FF]) { rows[FF][0]['Chemin fichier'] = 'https://exemple.test/factures/F1.pdf'; rows[FF][1]['Chemin fichier'] = ''; rows[FF][1].PDF = []; }
