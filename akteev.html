@@ -5665,6 +5665,27 @@ const TON_CONTACTS=[{n:/fouray/i,p:'Michael',tu:1},{n:/mertz/i,p:'Mikael',tu:0},
   {n:/demmerle/i,p:'Emilie',tu:0}];  // Emilie Demmerle (Magna, assistante achat) : prénom + vouvoiement (Matthias, 14/12/2026)
 // Tutoiement par société (règle validée le 19/11/2026 + Shapers 27/11/2026, intégrée le 08/12/2026) : nom / code client ou domaine e-mail
 const TON_SOCIETES=/coste|sothim|a[ée]ro ?services|edalis|oratech|europe ?technologies|\badi\b|shapers/i;
+/* Ton noté dans Baserow (14/12/2026) : Notes de la fiche Contacts (même e-mail) — « tutoiement », « vouvoiement »,
+   formule entre guillemets « Bonjour Damien, » — sinon « tutoiement » dans les Notes de la fiche client. */
+function tonNotes(cli,contact){
+  const adr=String(contact?.address||'').toLowerCase();
+  const C=adr?(S.rows?.[T_CONTACTS]||[]).find(r=>String(txt(r['E-mail'])).trim().toLowerCase()===adr):null;
+  const n=String(txt(C?.Notes)||'');
+  if(C&&n){const g=n.match(/«\s*(Bonjour [^»]+?,)\s*»/),vous=/vouvoi/i.test(n),tu=!vous&&/tutoi|tutoy/i.test(n);
+    if(g||tu||vous){const p=prenomDe({name:txt(C.Nom),address:adr});return{tu,salut:g?g[1]:tu&&p?`Bonjour ${p},`:salutVous(contact)}}}
+  if(/tutoi/i.test(String(txt(cli?.Notes)||''))&&!/vouvoi/i.test(String(txt(cli?.Notes)||''))){const p=prenomDe(contact);return{tu:true,salut:p?`Bonjour ${p},`:'Bonjour,'}}
+  return null}
+/* Transfert interne (14/12/2026, D265289) : la demande arrive souvent par un collègue (tournage@, usinage@…) qui transfère le
+   mail du client avec ses consignes (prix…). On répond au client d'origine et on ne cite que son message. */
+function demandeOrigine(html){
+  const s=String(html||'');
+  const re=/(?:De|From)\s*:\s*(?:<\/b>)?\s*([^<&\n]*?)\s*(?:&lt;|<)\s*([\w.+-]+@[\w.-]+\.\w+)\s*(?:&gt;|>)/gi;
+  let m;while((m=re.exec(s))){const adr=m[2].toLowerCase();if(/@kte-fr\.com$/.test(adr))continue;
+    let deb=Math.max(s.lastIndexOf('<hr',m.index),s.lastIndexOf('divRplyFwdMsg',m.index));
+    if(deb>0&&s[deb]!=='<')deb=s.lastIndexOf('<',deb);
+    if(deb<0)deb=Math.max(0,s.lastIndexOf('<',m.index));
+    return{name:m[1].replace(/&quot;|"/g,'').trim(),address:adr,html:s.slice(deb)}}
+  return null}
 function prenomDe(c){const nom=String(c?.name||'').trim(),adr=String(c?.address||'').toLowerCase();
   // « NOM Prénom » ou « Nom, Prénom » : prendre le prénom (08/12/2026)
   const mots=nom.includes(',')?nom.split(',').reverse().join(' ').trim().split(/\s+/):nom.split(/\s+/);
@@ -5676,6 +5697,7 @@ function tonClient(cli,contact,ctxCli){
   const nom=String(contact?.name||''),adr=String(contact?.address||'');
   const c=TON_CONTACTS.find(x=>x.n.test(nom)||x.n.test(adr));
   if(c)return{tu:!!c.tu,salut:`Bonjour ${c.p},`};
+  const n=tonNotes(cli,contact);if(n)return n;
   if(TON_SOCIETES.test(txt(cli?.Entreprise)+' '+txt(cli?.['Code client'])+' '+txt(ctxCli))||TON_SOCIETES.test(adr.split('@')[1]||'')){
     const p=prenomDe(contact);return{tu:true,salut:p?`Bonjour ${p},`:'Bonjour,'}}
   return{tu:false,salut:salutVous(contact)}}
@@ -5778,7 +5800,7 @@ async function repondreClient(row,forcer){
         if(c==='ouvrir'){window.open(ex.webLink,'_blank')||toast('Autorisez les fenêtres surgissantes pour ouvrir le brouillon.',true);return}
         if(c!=='nouveau')return;
         if(b){b.disabled=true;b.textContent='Préparation du mail…'}}}
-    await Promise.all([charger(MODS.clients.t).catch(()=>[]),charger(MODS.referents.t).catch(()=>[])]);
+    await Promise.all([charger(MODS.clients.t).catch(()=>[]),charger(MODS.referents.t).catch(()=>[]),charger(T_CONTACTS).catch(()=>[])]);
     const cli=(S.rows[MODS.clients.t]||[]).find(r=>r.id===row.Client?.[0]?.id);
     const ref=(S.rows[MODS.referents.t]||[]).find(r=>r.id===row['Référent KTE']?.[0]?.id);
     const mailCli=txt(cli?.['E-mail']).split(/[;, ]+/).filter(x=>/@/.test(x));
@@ -5804,6 +5826,13 @@ async function repondreClient(row,forcer){
       if(c&&c!=='nouveau')console.info('Demande choisie pour',num,':',`${c.boite||'m'}@ | ${c.internetMessageId}`);
     }
     contact=(orig||partage)?.from?.emailAddress||null;
+    let ori=null;
+    if(/@kte-fr\.com$/i.test(contact?.address||'')){
+      let h=partage?.body?.content;
+      if(!h&&orig){try{h=(await graph(j,`/me/messages/${encodeURIComponent(orig.id)}?$select=body`)).body?.content}catch(e){console.warn('Corps du transfert',e)}}
+      ori=demandeOrigine(h);
+      if(ori){contact={name:ori.name,address:ori.address};
+        if(orig&&!partage){partage=await graph(j,`/me/messages/${encodeURIComponent(orig.id)}?$select=subject,from,toRecipients,ccRecipients,body,receivedDateTime`);orig=null}}}
     // 2. PDF du devis depuis SharePoint
     const it=await graph(j,'/shares/u!'+b64url(txt(row.PDF))+'/driveItem');
     const dl=it['@microsoft.graph.downloadUrl'];if(!dl)throw new Error('PDF introuvable dans SharePoint');
@@ -5826,9 +5855,9 @@ async function repondreClient(row,forcer){
       const obj=(partage.subject||'').replace(/^\s*(re|tr|fw|fwd)\s*:\s*/i,'');
       const cite=`<hr style="border:none;border-top:1px solid #E1E1E1"><div style="font-family:Calibri,Arial,sans-serif;font-size:11pt"><b>De :</b> ${esc(de.name||'')} &lt;${esc(de.address||'')}&gt;<br><b>Envoyé :</b> ${esc(new Date(partage.receivedDateTime).toLocaleString('fr-FR'))}<br><b>À :</b> ${adr(partage.toRecipients)}${partage.ccRecipients?.length?`<br><b>Cc :</b> ${adr(partage.ccRecipients)}`:''}<br><b>Objet :</b> ${esc(partage.subject||'')}</div><br>`;
       const og=partage.body?.contentType==='html'?(partage.body.content.match(/<body[^>]*>([\s\S]*)<\/body>/i)?.[1]??partage.body.content):`<pre>${esc(partage.body?.content||'')}</pre>`;
-      const a=de.address&&!/@kte-fr\.com$/i.test(de.address)?[de.address]:mailCli;
+      const a=ori?[ori.address]:de.address&&!/@kte-fr\.com$/i.test(de.address)?[de.address]:mailCli;
       brouillon=await graph(j,'/me/messages',{method:'POST',body:JSON.stringify({subject:`RE: ${obj}${obj.includes(num)?'':' – '+num}`,
-        body:{contentType:'HTML',content:texteReponse(row,cli,ref,contact)+cite+og},toRecipients:a.map(x=>({emailAddress:{address:x}}))})});
+        body:{contentType:'HTML',content:texteReponse(row,cli,ref,contact)+(ori?ori.html:cite+og)},toRecipients:a.map(x=>({emailAddress:{address:x}}))})});
       mode='réponse';
     }else if(nouveauMail){
       brouillon=await graph(j,'/me/messages',{method:'POST',body:JSON.stringify({subject:`Offre KTE ${num}${txt(row.Objet)?' – '+txt(row.Objet):''}`,
@@ -5872,7 +5901,7 @@ async function repondreArc(row){
   if(b){b.disabled=true;b.textContent='Préparation du mail…'}
   try{
     const j=await jetonGraph(['Mail.ReadWrite','Files.ReadWrite.All']);
-    await Promise.all([charger(MODS.clients.t).catch(()=>[]),charger(MODS.referents.t).catch(()=>[]),charger(MODS.devis.t).catch(()=>[]),MODS.depot?charger(MODS.depot.t).catch(()=>[]):null]);
+    await Promise.all([charger(MODS.clients.t).catch(()=>[]),charger(MODS.referents.t).catch(()=>[]),charger(MODS.devis.t).catch(()=>[]),charger(T_CONTACTS).catch(()=>[]),MODS.depot?charger(MODS.depot.t).catch(()=>[]):null]);
     const cli=(S.rows[MODS.clients.t]||[]).find(r=>r.id===row.Client?.[0]?.id);
     const ref=(S.rows[MODS.referents.t]||[]).find(r=>r.id===row['Référent KTE']?.[0]?.id);
     const mailCli=txt(cli?.['E-mail']).split(/[;, ]+/).filter(x=>/@/.test(x));
