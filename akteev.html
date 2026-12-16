@@ -956,7 +956,7 @@ function cmdFactures(){const R=S.rows[T_STATS];if(!R)return null;if(CMD_FACT_SRC
     if(Array.isArray(L))for(const l of L){const a=String(l?.[4]||'').toUpperCase();if(a)F[a]=(F[a]||0)+(+l[6]||0)}}
   CMD_FACT_SRC=R;CMD_FACT=F;return F}
 function cmdFacturee(r){const F=cmdFactures(),mt=+r['Montant HT (€)']||0;if(!F||mt<=0)return false;
-  const f=F[String(txt(r['N° affaire'])).trim().split(/\s+/)[0].toUpperCase()];return f!=null&&f>=mt-1}
+  const f=F[String(txt(r['N° affaire'])).trim().split(/\s+/)[0].toUpperCase()];if(f==null)return false;return feFaCmd(r,f)>=mt-1} // par commande si l'affaire en a plusieurs (16/12/2026)
 function cmdOuverte(r){return txt(r.Statut)==='Commandé'&&!cmdFacturee(r)}
 const DEV_EXP={seuil:10000,petit:28,grand:56};
 function devisRefExp(r){const re=[...String(txt(r['Commentaire interne'])||'').matchAll(/Réactivé le (\d{2})\/(\d{2})\/(\d{4})/g)].map(x=>`${x[3]}-${x[2]}-${x[1]}`);
@@ -2865,7 +2865,7 @@ function finDonnees(){
    for(const r of R){const m=txt(r.Mois);if(!/^FACT-/.test(m))continue;const v=finJ(r.Factures);if(v?.statut!=='Créée'||!v.numero||vus.has(v.numero))continue;
      const d=String(v.axonaut?.date||v.brouillon?.date||v.cree_le||'').slice(0,10),mo=d.slice(0,7);if(!/^\d{4}-\d{2}$/.test(mo))continue;
      const ht=+(v.total_axonaut?.ht??v.total?.ht)||0,ttc=+(v.total_axonaut?.ttc??v.total?.ttc)||0;
-     (F[mo]=F[mo]||[]).push({num:v.numero,date:d,cid:v.axonaut?.company_id||null,cli:v.brouillon?.client||'',aff:m.slice(5),ht,ttc,reste:ttc,ech:String(v.axonaut?.due_date||v.brouillon?.due||'').slice(0,10),paye:'',provisoire:true})}}
+     (F[mo]=F[mo]||[]).push({num:v.numero,date:d,cid:v.axonaut?.company_id||null,cli:v.brouillon?.client||'',aff:feAffBase(m.slice(5)),ht,ttc,reste:ttc,ech:String(v.axonaut?.due_date||v.brouillon?.due||'').slice(0,10),paye:'',provisoire:true})}}
   const tr=sp['FIN-TRESO']?.v||null,sx=sp['FIN-SOREX']?.v||null,pa=sp['FIN-PARAM']?.v||{};
   const situs=Object.keys(sp).filter(k=>/^FIN-SITU-/.test(k)).sort().reverse().map(k=>({m:k.slice(9),row:sp[k].row,v:sp[k].v})).filter(x=>x.v);
   const toutesF=Object.values(F).flat();
@@ -3244,6 +3244,29 @@ async function feBasculer(k,oui){
   await finEcrire('FACT-PARAM',P);
 }
 function feFile(){const o={};for(const r of S.rows[T_STATS]||[]){const m=txt(r.Mois);if(/^FACT-D\d{6}/.test(m)){const v=finJ(r.Factures);if(v)o[m.slice(5)]={...v,_row:r}}}return o}
+/* Affaire à plusieurs commandes client (ex. D261076 : cde 151532 puis 151633 sur le même devis – 16/12/2026) : la facture se suit
+   PAR COMMANDE. Clé = n° d'affaire pour une commande seule ; sinon la clé déjà enregistrée pour cette commande (brouillon.cmdId d'une
+   ligne FACT-…), à défaut « D26xxxx » pour la 1re commande sans facture enregistrée et « D26xxxx-2 », « -3 »… pour les suivantes
+   (ordre : Date réception puis id). Le facturé d'une commande = ses factures créées depuis Akteev (cmdId) + le reste des factures
+   Axonaut de l'affaire, réparti dans l'ordre des commandes jusqu'à leur montant. */
+const feAffBase=k=>String(k||'').replace(/-\d+$/,'');
+function feCmdsAff(aff){return(S.rows[MODS.commandes.t]||[]).filter(c=>feAff(c)===aff&&!/annulée|perdu/i.test(txt(c.Statut)))
+  .sort((a,b)=>String(a['Date réception']||'')<String(b['Date réception']||'')?-1:String(a['Date réception']||'')>String(b['Date réception']||'')?1:a.id-b.id)}
+function feCles(aff,file){file=file||feFile();const L=feCmdsAff(aff),o={};if(L.length<=1){for(const c of L)o[c.id]=aff;return o}
+  const pris=new Set();
+  for(const c of L){const e=Object.entries(file).find(([k,v])=>feAffBase(k)===aff&&+v?.brouillon?.cmdId===c.id);if(e){o[c.id]=e[0];pris.add(e[0])}}
+  let n=2;for(const c of L){if(o[c.id])continue;if(!pris.has(aff)&&!file[aff]){o[c.id]=aff;pris.add(aff);continue}
+    while(pris.has(aff+'-'+n)||file[aff+'-'+n])n++;o[c.id]=aff+'-'+n;pris.add(o[c.id])}
+  return o}
+function feCle(c,file){const aff=feAff(c);return feCles(aff,file)[c.id]||aff}
+/* Facturé HT d'une commande ; tot = factures de l'affaire (Axonaut + créées dans Akteev) */
+function feFaCmd(c,tot,file){const aff=feAff(c),L=feCmdsAff(aff);tot=+tot||0;if(L.length<=1||!L.some(x=>x.id===c.id))return tot;
+  file=file||feFile();const lie={};let sl=0;
+  for(const[k,v]of Object.entries(file)){if(feAffBase(k)!==aff||v?.statut!=='Créée')continue;const id=+v?.brouillon?.cmdId;if(!L.some(x=>x.id===id))continue;
+    const ht=+(v.total_axonaut?.ht??v.total?.ht)||0;lie[id]=(lie[id]||0)+ht;sl+=ht}
+  let reste=Math.max(0,tot-sl);
+  for(const x of L){const mt=+x['Montant HT (€)']||0,a=Math.min(reste,Math.max(0,mt-(lie[x.id]||0)));reste-=a;if(x.id===c.id)return(lie[x.id]||0)+a}
+  return lie[c.id]||0}
 async function feCharger(){
   await Promise.all([charger(MODS.commandes.t),charger(MODS.bl.t),charger(MODS.arc.t),charger(MODS.clients.t),charger(T_STATS)]);
   if(!S.rows[T_LBL])S.rows[T_LBL]=await tout(T_LBL);
@@ -3264,17 +3287,18 @@ function feLivreeTotale(c,bls){
 /* Affaires livrées non facturées */
 function feListe(){
   const X=finDonnees(),file=feFile(),out=[];
-  const contrats={};for(const r of S.rows[T_STATS]){if(!/^\d{4}-\d\d$/.test(txt(r.Mois)))continue;for(const x of finJ(r.Commandes)||[])contrats[finCle(x[0])]={id:x[8],cid:x[3],cli:x[4],ht:+x[5]||0}}
+  const contrats={};for(const r of S.rows[T_STATS]){if(!/^\d{4}-\d\d$/.test(txt(r.Mois)))continue;for(const x of finJ(r.Commandes)||[])(contrats[finCle(x[0])]=contrats[finCle(x[0])]||[]).push({id:x[8],cid:x[3],cli:x[4],ht:+x[5]||0})}
+  const contratDe=(aff,mt)=>{const L=contrats[aff]||[];return L.find(x=>mt&&Math.abs(x.ht-mt)<=1)||(feCmdsAff(aff).length>1?null:L[L.length-1])||null}; // affaire à plusieurs commandes : la commande Axonaut du même montant
   for(const c of S.rows[MODS.commandes.t]||[]){
     const st=txt(c.Statut);if(/soldée|annulée|perdu/i.test(st))continue;
     const bls=ids(c.BL).map(i=>S.rows[MODS.bl.t].find(b=>b.id===i)).filter(b=>b&&/validé|expédié/i.test(txt(b.Statut)));
-    const k=feAff(c),mt=+c['Montant HT (€)']||0,fa=X.factAff[k]||0,force=(feParam().forcees||{})[k]||null; // bascule brute : une affaire basculée dont la facture vient d'être créée reste listée le jour même (bouton « Mail compta@ ») ; la ligne suivante la retire ensuite
+    const aff=feAff(c),k=feCle(c,file),mt=+c['Montant HT (€)']||0,fa=feFaCmd(c,X.factAff[aff]||0,file),force=(feParam().forcees||{})[k]||null; // bascule brute : une affaire basculée dont la facture vient d'être créée reste listée le jour même (bouton « Mail compta@ ») ; la ligne suivante la retire ensuite
     if(!force&&st!=='Livrée'&&!bls.length)continue;
     if(file[k]?.statut==='Créée'&&(file[k].mail_le||String(file[k].cree_le||'').slice(0,10)!==auj()))continue; // facture créée et envoyée (ou d'un jour précédent) : plus à éditer (02/12/2026, republié le 03/12)
     if((mt?mt-fa<=1:fa>0)&&file[k]?.statut!=='Créée')continue;
     if(!force&&!feLivreeTotale(c,bls))continue; // 23/11/2026 (Matthias) : pas de facturation des livraisons partielles pour le moment
     const cli=(S.rows[MODS.clients.t]||[]).find(x=>x.id===ids(c.Client)[0]);
-    out.push({c,k,cli,bls,mt,fa,reste:mt-fa,ctr:contrats[k],livr:bls.map(b=>b.Date).filter(Boolean).sort().pop()||feMois(c['Date Livraison']),q:file[k],force});
+    out.push({c,k,aff,cli,bls,mt,fa,reste:mt-fa,ctr:contratDe(aff,mt),livr:bls.map(b=>b.Date).filter(Boolean).sort().pop()||feMois(c['Date Livraison']),q:file[k],force});
   }
   return out.sort((a,b)=>(a.livr||'')<(b.livr||'')?-1:1);
 }
@@ -4600,7 +4624,7 @@ function dessinerFiche(){
   if($('bCfEnv'))$('bCfEnv').onclick=()=>cfEnvoyer(SALE.row);
   document.querySelectorAll('#main [data-fat]').forEach(b=>b.onclick=async()=>{try{await charger(MODS.commandes.t);const c=(S.rows[MODS.commandes.t]||[]).find(x=>x.id===ids(SALE.row.Commande)[0]);if(!c)return toast('Commande de la tâche introuvable',true);await creerTacheFiche(c,'fiche',b.dataset.fat)}catch(e){toast('Erreur : '+e.message,true)}});
   if($('bFT')){$('bFT').onclick=()=>creerTacheFiche(SALE.row,'tache').catch(e=>toast('Erreur : '+e.message,true));prechargerMSAL()}
-  if($('bFE')){const b=$('bFE'),k=finCle(SALE.row['N° affaire']);
+  if($('bFE')){const b=$('bFE'),k=feCle(SALE.row);
     const maj=()=>{const f=feForcee(k);b.dataset.f=f?'1':'';b.className='btn'+(f?' vert':'');b.innerHTML=`${ico('euro')}${f?'✓ Dans les factures à éditer':'Basculer en factures à éditer'}`;b.title=f?`Basculée le ${dfr(String(f.le||'').slice(0,10))}${f.par?' par '+f.par:''} – cliquer pour la retirer de la liste`:'Faire apparaître cette affaire dans Comptabilité › Factures à éditer, même si elle n’est pas (entièrement) livrée'};
     charger(T_STATS).then(maj).catch(()=>{});
     b.onclick=async()=>{const oui=!b.dataset.f;if(!confirm(oui?`Basculer ${k} dans la liste des factures à éditer (Comptabilité) ?`:`Retirer ${k} de la liste des factures à éditer ?`))return;b.disabled=true;
