@@ -225,6 +225,44 @@ verif('Transfert interne : on répond au client d’origine sans citer le messag
 verif('Ton des mails : Emilie Demmerle (Magna) appelée par son prénom et vouvoyée', await page.evaluate(() => { const t = tonClient(null, { name: 'Demmerle, Emilie', address: 'emilie.demmerle@magna.com' }); return t.salut === 'Bonjour Emilie,' && !t.tu; }));
 verif('« Éditer la commande » n’ouvre plus le PDF une fois enregistré dans SharePoint (règle du 14/12/2026)', await page.evaluate(() => { const f = String(cfEditer); return !/window\.open\(/.test(f) && /if\(!lien\)\{[^}]*a\.click\(\)/.test(f); }));
 
+// Factures à éditer : affaire à plusieurs commandes client (16/12/2026, cas D261076 : cde 151532 facturée, cde 151633 à facturer)
+r = await aller('#/compta');
+const fm = await page.evaluate(() => {
+  const TC = MODS.commandes.t, liv = (S.rows[TC][0].Statut && S.sch?.[TC]) ? null : null;
+  const optLiv = { id: 8342152, value: 'Livrée', color: 'green' };
+  const base = { Client: [], ARC: [], BL: [], Devis: [], Statut: optLiv };
+  const c1 = { ...base, id: 9901, 'N° affaire': 'D269900', 'Date réception': '2026-10-30', 'Montant HT (€)': '365', 'N° Cde Client': 'A1' };
+  const c2 = { ...base, id: 9902, 'N° affaire': 'D269900', 'Date réception': '2026-11-03', 'Montant HT (€)': '3975', 'N° Cde Client': 'A2' };
+  const c3 = { ...base, id: 9903, 'N° affaire': 'D269901', 'Date réception': '2026-11-03', 'Montant HT (€)': '500', 'N° Cde Client': 'B1' };
+  const sauve = { c: S.rows[TC], s: S.rows[T_STATS], lbl: S.rows[T_LBL], larc: S.rows[T_LARC] };
+  S.rows[TC] = [...(S.rows[TC] || []), c1, c2, c3];
+  S.rows[T_LBL] = S.rows[T_LBL] || []; S.rows[T_LARC] = S.rows[T_LARC] || [];
+  const fact = { statut: 'Créée', numero: 'F2026-T1', cree_le: '2026-11-27T16:00:00Z', mail_le: '2026-11-27T16:00:09Z', brouillon: { aff: 'D269900', cmdId: 9901, date: '2026-11-27' }, total: { ht: 365, ttc: 438 }, total_axonaut: { ht: 365, ttc: 438 } };
+  S.rows[T_STATS] = [...(S.rows[T_STATS] || []).filter((x) => !/^\d{4}-\d{2}$/.test(txt(x.Mois))),
+    { id: 9990, Mois: '2026-11', Factures: JSON.stringify([['F2026-T1', '2026-11-27', 1, 'Client T', 'D269900', '', 365, 438, 438, '2027-01-15', ''], ['F2026-T2', '2026-11-28', 1, 'Client T', 'D269901', '', 500, 600, 600, '2027-01-15', '']]), Commandes: '[]' },
+    { id: 9991, Mois: 'FACT-D269900', Factures: JSON.stringify(fact) }];
+  CMD_FACT_SRC = null;
+  const L = feListe(), o = {
+    k1: feCle(c1), k2: feCle(c2), k3: feCle(c3),
+    fa1: feFaCmd(c1, 365), fa2: feFaCmd(c2, 365),
+    f1: cmdFacturee(c1), f2: cmdFacturee(c2), f3: cmdFacturee(c3),
+    liste: L.filter((x) => /^D2699/.test(x.k)).map((x) => x.k + ':' + x.reste),
+  };
+  // après la facture de la 2e commande (créée aujourd'hui, mail fait) : plus rien à éditer, la 1re facture n'est pas écrasée
+  S.rows[T_STATS].push({ id: 9992, Mois: 'FACT-D269900-2', Factures: JSON.stringify({ ...fact, numero: 'F2026-T3', cree_le: new Date().toISOString(), mail_le: new Date().toISOString(), brouillon: { aff: 'D269900-2', cmdId: 9902 }, total: { ht: 3975 }, total_axonaut: { ht: 3975 } }) });
+  CMD_FACT_SRC = null;
+  o.apres = feListe().filter((x) => /^D2699/.test(x.k)).map((x) => x.k); o.k2b = feCle(c2); o.fa2b = feFaCmd(c2, 365 + 3975);
+  o.prov = finDonnees().factAff['D269900'];
+  S.rows[TC] = sauve.c; S.rows[T_STATS] = sauve.s; S.rows[T_LBL] = sauve.lbl; S.rows[T_LARC] = sauve.larc; CMD_FACT_SRC = null;
+  return o;
+});
+verif('Factures à éditer, affaire à 2 commandes : clés distinctes (D269900 / D269900-2), commande seule = n° d’affaire', fm.k1 === 'D269900' && fm.k2 === 'D269900-2' && fm.k3 === 'D269901', JSON.stringify(fm));
+verif('… facturé par commande : 365 € sur la 1re, 0 € sur la 2e', fm.fa1 === 365 && fm.fa2 === 0, JSON.stringify(fm));
+verif('… la 2e commande livrée est listée (3 975 € à facturer), la 1re non', JSON.stringify(fm.liste) === JSON.stringify(['D269900-2:3975']), JSON.stringify(fm.liste));
+verif('… liste des commandes : seule la 1re est « facturée »', fm.f1 === true && fm.f2 === false && fm.f3 === true, JSON.stringify(fm));
+verif('… après la facture de la 2e : plus listée, sa clé reste D269900-2, facturé 3 975 €', fm.apres.length === 0 && fm.k2b === 'D269900-2' && fm.fa2b === 3975, JSON.stringify(fm));
+verif('… facture créée dans Akteev comptée tout de suite sur l’affaire (CA immédiat)', fm.prov === 365 + 3975, String(fm.prov));
+
 // 5. Contrôles globaux sur tout le parcours
 console.log('\n5. Contrôles sur tout le parcours');
 const suppr = fb.journal.filter((j) => /DELETE/.test(j.methode));
