@@ -280,6 +280,32 @@ ecranOk('Fiche client : l’onglet Commandes s’affiche avec les nouvelles colo
 verif('… colonnes « Facturé » puis « Encaissé » juste après le montant', fcf && JSON.stringify(fcf.ordre) === JSON.stringify(['Montant HT', 'Facturé', 'Encaissé']), JSON.stringify(fcf));
 verif('… un % sous chaque montant facturé / encaissé', fcf && fcf.pct > 0, JSON.stringify(fcf));
 
+// Largeur des colonnes à la souris, mémorisée (17/12/2026)
+r = await aller('#/devis');
+await attendre(300);
+const rz0 = await page.evaluate(() => { const tb = document.querySelector('#main table'); const tr = colwTete(tb); const th = tr.cells[1];
+  const b = th.querySelector('.colRz').getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2, w: th.getBoundingClientRect().width, n: document.querySelectorAll('#main thead .colRz').length, etat: localStorage.getItem('akteev_etat') }; });
+await page.mouse.move(rz0.x, rz0.y); await page.mouse.down(); await page.mouse.move(rz0.x + 40, rz0.y, { steps: 4 }); await page.mouse.move(rz0.x + 90, rz0.y, { steps: 4 }); await page.mouse.up();
+await attendre(200);
+const rz1 = await page.evaluate(() => { const tb = document.querySelector('#main table'); return { w: colwTete(tb).cells[1].getBoundingClientRect().width, mem: localStorage.getItem('akteev_largeurs') || '', etat: localStorage.getItem('akteev_etat') }; });
+verif('Largeur des colonnes : une poignée sur chaque titre', rz0.n > 3, String(rz0.n));
+verif('… glisser le bord élargit la colonne en direct (+90 px)', Math.abs(rz1.w - rz0.w - 90) <= 3, `${rz0.w} → ${rz1.w}`);
+verif('… la largeur est mémorisée', /#\/devis\|main/.test(rz1.mem), rz1.mem.slice(0, 200));
+verif('… relâcher la souris ne trie pas la colonne', rz1.etat === rz0.etat, `${rz0.etat} / ${rz1.etat}`);
+r = await aller('#/accueil'); r = await aller('#/devis'); await attendre(300);
+const rz2 = await page.evaluate(() => colwTete(document.querySelector('#main table')).cells[1].getBoundingClientRect().width);
+verif('… largeur retrouvée en revenant sur la page', Math.abs(rz2 - rz1.w) <= 3, `${rz1.w} / ${rz2}`);
+await page.reload(); await attendre(800); r = await aller('#/devis'); await attendre(300);
+const rz3 = await page.evaluate(() => colwTete(document.querySelector('#main table')).cells[1].getBoundingClientRect().width);
+verif('… et après rechargement de la page', Math.abs(rz3 - rz1.w) <= 3, `${rz1.w} / ${rz3}`);
+await page.evaluate(() => { const h = colwTete(document.querySelector('#main table')).cells[1].querySelector('.colRz'); h.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); });
+const rz4 = await page.evaluate(() => ({ fix: document.querySelector('#main table').classList.contains('colFix'), mem: localStorage.getItem('akteev_largeurs') }));
+verif('… double-clic sur le bord : largeurs d’origine', !rz4.fix && !/#\/devis\|main/.test(rz4.mem || ''), JSON.stringify(rz4));
+r = await aller('#/commandes/' + CAS.affaire);
+await attendre(300);
+const rz5 = await page.evaluate(() => { const tb = document.querySelector('#pzAff'); return tb ? colwCleTable(tb) : ''; });
+verif('… clé par type de page (n° de fiche remplacé)', /^#\/commandes\/:id\|main\|pzAff$/.test(rz5), rz5);
+
 // 5. Contrôles globaux sur tout le parcours
 console.log('\n5. Contrôles sur tout le parcours');
 const suppr = fb.journal.filter((j) => /DELETE/.test(j.methode));
