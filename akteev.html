@@ -576,6 +576,46 @@ new MutationObserver(()=>{if(TRI_GEN._occupe)return;const M=document.getElementB
 }).observe(document.documentElement,{childList:true,subtree:true});
 (()=>{const st=document.createElement('style');st.textContent='table thead th:not([data-k]):not([data-c]):not([data-mk]){cursor:pointer;user-select:none}table thead th .triG{color:var(--acc,#2F6FED);font-size:11px}';document.head.appendChild(st)})();
 
+/* ---------- Largeur des colonnes à la souris, tous les tableaux (17/12/2026, demande de Matthias) ----------
+   Comme sous Excel : glisser le bord droit d'un titre de colonne élargit / rétrécit la colonne en direct ; double-clic sur ce bord =
+   largeurs d'origine du tableau. Mémorisé dans ce navigateur (localStorage « akteev_largeurs ») par page (n° de fiche remplacé par :id),
+   par tableau (id, sinon rang dans la page) et par colonne (titre). Réappliqué à chaque fois que le tableau est redessiné. */
+const COLW={cle:'akteev_largeurs',min:30};
+function colwLire(){try{return JSON.parse(localStorage.getItem(COLW.cle)||'{}')||{}}catch(e){return{}}}
+function colwEcrire(o){try{localStorage.setItem(COLW.cle,JSON.stringify(o))}catch(e){}}
+function colwTete(tb){const R=[...(tb.tHead?.rows||[])].filter(r=>!r.classList.contains('filtres'));return R[R.length-1]||null}
+function colwCleTable(tb){const zone=tb.closest('#modal')?'modal':'main',Z=[...document.querySelectorAll(zone==='modal'?'#modal table':'#main table')];
+  return(location.hash||'#/').split('?')[0].replace(/\/\d+(?=\/|$)/g,'/:id')+'|'+zone+'|'+(tb.id||Z.indexOf(tb))}
+function colwCles(tr){const vu={};return[...tr.cells].map((th,i)=>{let k=norm(th.textContent).replace(/[▲▼]/g,'').replace(/\s+/g,' ').trim()||'col'+i;if(vu[k])k+='#'+i;vu[k]=1;return k})}
+function colwFixer(tb,larg){ // larg : {cléColonne: px}
+  const tr=colwTete(tb);if(!tr||[...tr.cells].some(c=>c.colSpan>1))return false;
+  const K=colwCles(tr),W=[...tr.cells].map((th,i)=>Math.max(COLW.min,Math.round(larg?.[K[i]]||th.getBoundingClientRect().width)));
+  let cg=tb.querySelector(':scope>colgroup.colw');if(!cg){cg=document.createElement('colgroup');cg.className='colw';tb.insertBefore(cg,tb.firstChild)}
+  cg.innerHTML=W.map(w=>`<col style="width:${w}px">`).join('');
+  tb.classList.add('colFix');tb.style.tableLayout='fixed';tb.style.width=W.reduce((a,b)=>a+b,0)+'px';tb.style.minWidth='0';return true}
+function colwPoignees(tb){const tr=colwTete(tb);if(!tr)return;[...tr.cells].forEach(th=>{if(th.colSpan>1||th.querySelector(':scope>.colRz'))return;const h=document.createElement('span');h.className='colRz';h.title='Glisser pour changer la largeur · double-clic : largeur d’origine';th.appendChild(h)})}
+function colwPreparer(){
+  const L=colwLire();
+  document.querySelectorAll('#main table, #modal table').forEach(tb=>{if(!tb.tHead||tb.closest('.feP'))return;
+    if(!tb.dataset.colw){tb.dataset.colw='1';const t=L[colwCleTable(tb)];if(t&&Object.keys(t).length)colwFixer(tb,t)}
+    colwPoignees(tb)})}
+let COLW_RAF=0;
+new MutationObserver(()=>{if(COLW_RAF)return;COLW_RAF=requestAnimationFrame(()=>{COLW_RAF=0;colwPreparer()})}).observe(document.documentElement,{childList:true,subtree:true});
+document.addEventListener('mousedown',e=>{const h=e.target.closest?.('.colRz');if(!h)return;e.preventDefault();e.stopPropagation();
+  const th=h.parentElement,tb=th.closest('table'),tr=colwTete(tb);if(!tr)return;
+  if(!tb.classList.contains('colFix')&&!colwFixer(tb,null))return;
+  const i=th.cellIndex,col=tb.querySelector(':scope>colgroup.colw').children[i],x0=e.clientX,w0=parseFloat(col.style.width),t0=parseFloat(tb.style.width);
+  document.body.classList.add('colRzEnCours');COLW.glisse=false;
+  const mv=ev=>{const w=Math.max(COLW.min,w0+ev.clientX-x0);col.style.width=w+'px';tb.style.width=(t0+w-w0)+'px';COLW.glisse=true};
+  const up=()=>{document.removeEventListener('mousemove',mv);document.removeEventListener('mouseup',up);document.body.classList.remove('colRzEnCours');
+    const K=colwCles(tr),C=[...tb.querySelector(':scope>colgroup.colw').children],o=colwLire();o[colwCleTable(tb)]=Object.fromEntries(K.map((k,j)=>[k,Math.round(parseFloat(C[j].style.width))]));colwEcrire(o);
+    setTimeout(()=>{COLW.glisse=false},0)};
+  document.addEventListener('mousemove',mv);document.addEventListener('mouseup',up)},true);
+document.addEventListener('click',e=>{if(e.target.closest?.('.colRz')||COLW.glisse){e.stopPropagation();e.preventDefault()}},true); // pas de tri au relâcher
+document.addEventListener('dblclick',e=>{const h=e.target.closest?.('.colRz');if(!h)return;e.stopPropagation();e.preventDefault();const tb=h.closest('table'),o=colwLire();delete o[colwCleTable(tb)];colwEcrire(o);
+  tb.querySelector(':scope>colgroup.colw')?.remove();tb.classList.remove('colFix');tb.style.tableLayout='';tb.style.width='';tb.style.minWidth=''},true);
+(()=>{const st=document.createElement('style');st.textContent='table:not(.l) thead th{position:relative}thead th .colRz{position:absolute;top:0;right:0;width:6px;height:100%;cursor:col-resize;z-index:3}thead th .colRz:hover,body.colRzEnCours thead th .colRz:active{background:rgba(47,111,237,.35)}body.colRzEnCours,body.colRzEnCours *{cursor:col-resize!important;user-select:none!important}table.colFix td,table.colFix th{overflow:hidden;text-overflow:ellipsis}';document.head.appendChild(st)})();
+
 /* ---------- Utilitaires ---------- */
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
