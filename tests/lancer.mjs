@@ -168,7 +168,7 @@ const lit = () => page.evaluate(() => ({ onglet: document.querySelector('#liees 
 let fc = await lit();
 ecranOk('Fiche client : la page s’affiche sans erreur', r);
 verif('Fiche client : onglet Commandes en premier, 3 commandes, la plus récente en tête', /^Commandes/.test(fc.onglet) && JSON.stringify(fc.n) === JSON.stringify(['D26T009', 'D26T008', 'D26T007']), JSON.stringify(fc));
-verif('… totaux en tête : 3 commandes, 15 pièces, 4 000 € hors annulées', fc.tot.join(' | ').replace(/\u202f|\u00a0/g, ' ') === '3commande(s) | 15pièces | 4 000,00 €HT hors annulées', fc.tot.join(' | '));
+verif('… totaux en tête : 3 commandes, 15 pièces, 4 000 € hors annulées', fc.tot.join(' | ').replace(/\u202f|\u00a0/g, ' ') === '3commande(s) | 15pièces | 4 000,00 €HT hors annulées | 0,00 €HT facturé0 % | 0,00 €HT encaissé0 %', fc.tot.join(' | '));
 verif('… consultation et n° de commande client sur la ligne', fc.ref.some((x) => /REF-A/.test(x) && /Cde /.test(x)), JSON.stringify(fc.ref));
 await page.click('#clAff th[data-cltri="mt"]'); await attendre(300);
 fc = await lit();
@@ -262,6 +262,23 @@ verif('… la 2e commande livrée est listée (3 975 € à facturer), la 1re no
 verif('… liste des commandes : seule la 1re est « facturée »', fm.f1 === true && fm.f2 === false && fm.f3 === true, JSON.stringify(fm));
 verif('… après la facture de la 2e : plus listée, sa clé reste D269900-2, facturé 3 975 €', fm.apres.length === 0 && fm.k2b === 'D269900-2' && fm.fa2b === 3975, JSON.stringify(fm));
 verif('… facture créée dans Akteev comptée tout de suite sur l’affaire (CA immédiat)', fm.prov === 365 + 3975, String(fm.prov));
+
+// Fiche client : colonnes Facturé / Encaissé (17/12/2026)
+const fs1 = await page.evaluate(() => {
+  const a = factSomme([{ ht: 100, ttc: 120, reste: 60 }, { ht: 50, ttc: 60, reste: 0 }, { ht: 20, ttc: 24, reste: 24 }]);
+  return a;
+});
+verif('Encaissé HT = HT × (TTC − reste) / TTC, facturé = somme HT', fs1.ht === 170 && fs1.enc === 100, JSON.stringify(fs1));
+r = await aller('#/clients/2');
+await attendre(1200);
+const fcf = await page.evaluate(() => { const t = document.querySelector('#clAff'); if (!t) return null;
+  const th = [...t.querySelectorAll('thead tr:last-child th')].map((x) => x.textContent.replace(/[▲▼]/g, '').trim());
+  const i = th.indexOf('Montant HT');
+  return { th, ordre: th.slice(i, i + 3), pct: [...t.querySelectorAll('tbody td.n div')].map((d) => d.textContent).filter((x) => /%$/.test(x)).length };
+});
+ecranOk('Fiche client : l’onglet Commandes s’affiche avec les nouvelles colonnes', r);
+verif('… colonnes « Facturé » puis « Encaissé » juste après le montant', fcf && JSON.stringify(fcf.ordre) === JSON.stringify(['Montant HT', 'Facturé', 'Encaissé']), JSON.stringify(fcf));
+verif('… un % sous chaque montant facturé / encaissé', fcf && fcf.pct > 0, JSON.stringify(fcf));
 
 // 5. Contrôles globaux sur tout le parcours
 console.log('\n5. Contrôles sur tout le parcours');
