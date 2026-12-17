@@ -773,7 +773,7 @@ function dessinerMenu(){
   if(estAdmin()&&montants())h+=`<a class="it" data-m="compta" href="#/compta">${ico('cf')}Comptabilité<span class="nb" id="nb_compta"></span></a>`;
   let g='';
   if(mailVisible()){g='Boîte de réception';h+=`<div class="grp">${g}</div><a class="it" data-m="mail" href="#/mail">${ico('mail')}Mail kte@<span class="nb" id="nb_mail"></span></a>`}
-  for(const k in MODS){if(!peutVoir(k))continue;const m=MODS[k];if(m.grp!==g){g=m.grp;h+=`<div class="grp">${g}</div>`}if(k==='plan'){h+=`<a class="it" data-m="charges" href="#/charges">${ico('cal')}Charges machines<span class="nb" id="nb_charges"></span></a>`;continue}h+=`<a class="it" data-m="${k}" href="#/${k}">${ico(m.ico)}${m.nom}<span class="nb" id="nb_${k}"></span></a>`;if(k==='devis'&&peutVoir('consult'))h+=`<a class="it" data-m="ddp" href="#/ddp">${ico('ddp')}DDP en cours<span class="nb" id="nb_ddp"></span></a>`;if(k==='nc')h+=`<a class="it" data-m="ncsynth" href="#/ncsynth">${ico('stats')}Synthèse NC</a>`;if(k==='utilisateurs')h+=`<a class="it" data-m="droits" href="#/droits">${ico('cle')}Droits d’accès</a>`}
+  for(const k in MODS){if(!peutVoir(k))continue;const m=MODS[k];if(m.grp!==g){g=m.grp;h+=`<div class="grp">${g}</div>`}if(k==='plan'){h+=`<a class="it" data-m="charges" href="#/charges">${ico('cal')}Charges machines<span class="nb" id="nb_charges"></span></a>`;continue}h+=`<a class="it" data-m="${k}" href="#/${k}">${ico(m.ico)}${m.nom}<span class="nb" id="nb_${k}"></span></a>`;if(k==='bl'&&fkteVisible())h+=`<a class="it" data-m="fkte" href="#/fkte">${ico('euro')}Factures KTE<span class="nb" id="nb_fkte"></span></a>`;if(k==='devis'&&peutVoir('consult'))h+=`<a class="it" data-m="ddp" href="#/ddp">${ico('ddp')}DDP en cours<span class="nb" id="nb_ddp"></span></a>`;if(k==='nc')h+=`<a class="it" data-m="ncsynth" href="#/ncsynth">${ico('stats')}Synthèse NC</a>`;if(k==='utilisateurs')h+=`<a class="it" data-m="droits" href="#/droits">${ico('cle')}Droits d’accès</a>`}
   if(estAdmin()&&!PASSERELLE){if(g!=='Paramètres')h+=`<div class="grp">Paramètres</div>`;h+=`<a class="it" data-m="utilisateurs" href="#/utilisateurs">${ico('referents')}Utilisateurs</a>`}
   h+=`<div class="bas">${SESSION?`<div style="color:#fff;font-weight:600">${esc(SESSION.nom)}</div><div style="margin-bottom:8px">${esc(PR().nom)}</div>`:''}Je suis :<select id="moi"><option value="">— choisir —</option></select>${peutVoir('devis')?`<a href="${EDITEUR}" target="_blank">Éditeur devis / ARC / BL ↗</a>`:''}${estAdmin()?`<a href="https://baserow.io/database/592007" target="_blank">Ouvrir Baserow ↗</a>`:''}${SESSION?'':'<a href="#" id="bJeton">Changer de jeton</a>'}<a href="#" id="bSortir">Se déconnecter</a></div>`;
   $('side').innerHTML=h;
@@ -795,6 +795,7 @@ function majCompteurs(){
     else if(!window._feCptCharge){window._feCptCharge=true;feCharger().then(majCompteurs).catch(()=>{})}}
   const eP=$('nb_depot'),RP=MODS.depot&&S.rows[MODS.depot.t];if(eP&&RP){const n=RP.filter(r=>txt(r.Statut)==='À traiter').length;eP.textContent=n||'';eP.title=n+' mail(s) à traiter'}
   const eM=$('nb_charges');if(eM&&S.rows[T_PLAN]&&S.rows[T_MACH]&&S.rows[MODS.commandes.t]){const n=[...chmCalcul().out.values()].filter(x=>x.retard).length;eM.textContent=n||'';eM.title=n+' affaire(s) dont la fin prévue dépasse le délai'}
+  const eK=$('nb_fkte');if(eK&&S.rows[T_STATS]){let n=0;try{n=fkteListe().filter(x=>x.st==='retard').length}catch(e){}eK.textContent=n||'';eK.title=n+' facture(s) en attente de règlement, échéance dépassée'}
   const eN=$('nb_nc'),RN=S.rows[MODS.nc.t];if(eN&&RN){const n=RN.filter(ncOuverte).length;eN.textContent=n||'';eN.title=n+' non-conformité(s) à traiter'}
   majMoi();
 }
@@ -829,6 +830,7 @@ async function route(){
     if(k==='stats'&&STATS_ACTIF&&peutVoir('stats')&&montants())return await vueStats();
     if(k==='finance'&&estAdmin()&&montants())return await vueFinance();
     if(k==='compta'&&estAdmin()&&montants())return await vueCompta();
+    if(k==='fkte'&&fkteVisible())return await vueFkte();
     if(!MODS[k]||!peutVoir(k)){location.hash='#/accueil';return}
     if(id)return await vueFiche(k,id);
     return await vueListe(k);
@@ -3579,6 +3581,110 @@ function dessinerFactCli(){
   $('fcCsv').onclick=()=>{const v=s=>`"${String(s??'').replace(/"/g,'""')}"`,n=x=>String((+x||0).toFixed(2)).replace('.',',');
     const c=['Date;N° facture;Client;Affaire;Objet;HT;TTC;Échéance;Reste dû;Statut;Payée le;Commercial'].concat(L.map(x=>[x.dt,v(x.num),v(x.cli),v(x.aff),v(x.obj),n(x.ht),n(x.ttc),x.ech,n(x.reste),x.st,x.paye,v(x.com)].join(';'))).join('\r\n');
     const u=URL.createObjectURL(new Blob(['﻿'+c],{type:'text/csv'})),l=document.createElement('a');l.href=u;l.download=`factures-clients-${lib.replace(/\W+/g,'-')}.csv`;l.click();setTimeout(()=>URL.revokeObjectURL(u),2000)};
+}
+/* ---------- Factures KTE (Ventes, 17/12/2026, demande de Matthias) ----------
+   Toutes les factures clients émises (Axonaut, via Stats Axonaut 1277595 + factures créées dans Akteev pas encore relues :
+   finDonnees().F). Colonnes : n°, client, descriptif (Objet de la commande, sinon du devis), HT, échéance, date de paiement.
+   Paiement non réglé et échéance dépassée → en rouge. Ligne de totaux au-dessus des titres (nb de factures, somme HT).
+   Tri par clic sur un titre ; filtres client, n°, descriptif, statut de règlement, période. Lecture seule.
+   Visible pour qui voit les montants et l'onglet Statistiques (table 1277595) : Direction, ou autre profil via « Droits d'accès ». */
+const fkteVisible=()=>montants()&&peutVoir('stats');
+let FKV=ls.get('fkte',{});
+const FKV0={cli:'',num:'',q:'',st:'tout',per:'tout',du:'',au:'',tri:'num',sens:-1};
+const fkE=x=>(+x||0).toLocaleString('fr-FR',{minimumFractionDigits:2,maximumFractionDigits:2})+' €';
+const fkJours=(d1,d2)=>Math.round((new Date(d2+'T12:00:00Z')-new Date(d1+'T12:00:00Z'))/864e5);
+function fkteListe(){
+  const a=auj(),X=finDonnees(),cmd={},dv={};
+  for(const r of S.rows[MODS.commandes.t]||[]){const n=String(r['N° affaire']||'').match(/D\d{6}/)?.[0];if(n&&!cmd[n])cmd[n]=r}
+  for(const r of S.rows[MODS.devis.t]||[]){const n=String(r['N° devis']||'').match(/D\d{6}/)?.[0];if(n&&!dv[n])dv[n]=r}
+  const pdf=fktePdfs(),L=[];
+  for(const m of Object.keys(X.F))for(const f of X.F[m]){
+    const aff=String(f.aff||'').match(/D\d{6}/)?.[0]||'',c=cmd[aff],d=dv[aff];
+    const desc=String((c&&c.Objet)||(d&&d.Objet)||'').trim();
+    const reste=+f.reste||0,regle=reste<=0.005,ech=String(f.ech||'').slice(0,10);
+    const st=regle?'reglee':ech&&ech<a?'retard':'attente';
+    L.push({num:String(f.num||''),dt:String(f.date||'').slice(0,10),cli:String(f.cli||''),aff:String(f.aff||''),cmdId:c?.id||null,desc,
+      ht:+f.ht||0,ttc:+f.ttc||0,reste,ech,paye:regle?String(f.paye||'').slice(0,10):'',st,prov:!!f.provisoire,
+      retard:st==='retard'?fkJours(ech,a):0,pdf:pdf[String(f.num||'')]||''})}
+  return L}
+/* Lien du PDF d'une facture (public_path Axonaut, ouvrable sans connexion) : 14e valeur du JSON mensuel si la tâche Stats l'écrit,
+   sinon ligne « FACT-PDF » de 1277595 ({n° : lien}), sinon lignes FACT-<affaire> des factures créées dans Akteev. */
+function fktePdfs(){const o={},ok=u=>typeof u==='string'&&/^https:\/\/axonaut\.com\//.test(u);
+  for(const r of S.rows[T_STATS]||[]){const m=txt(r.Mois),v=finJ(r.Factures);if(!v)continue;
+    if(m==='FACT-PDF'){for(const k in v)if(ok(v[k]))o[k]=v[k]}
+    else if(/^FACT-D/.test(m)){if(v.numero&&ok(v.public_path))o[v.numero]=o[v.numero]||v.public_path}}
+  for(const r of S.rows[T_STATS]||[]){if(!/^\d{4}-\d{2}$/.test(txt(r.Mois)))continue;for(const x of finJ(r.Factures)||[])if(ok(x[13]))o[x[0]]=x[13]}
+  return o}
+async function vueFkte(){
+  document.title='Akteev – Factures KTE';
+  if(!S.rows[T_STATS])chargement();
+  await Promise.all([charger(T_STATS),charger(MODS.commandes.t).catch(()=>[]),peutVoir('devis')?charger(MODS.devis.t).catch(()=>[]):null]);
+  dessinerFkte();majCompteurs();
+}
+function dessinerFkte(){
+  const V=FKV={...FKV0,...FKV};ls.set('fkte',V);
+  const toutes=fkteListe(),an=+auj().slice(0,4);
+  const [d1,d2,lib]=cpPeriode(V),bas=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+  const qc=bas(V.cli.trim()),qn=bas(V.num.trim()),qq=bas(V.q.trim());
+  const okSt=x=>V.st==='tout'||(V.st==='attente'?x.st!=='reglee':V.st==='retard'?x.st==='retard':V.st==='echoir'?x.st==='attente':x.st==='reglee');
+  const L=toutes.filter(x=>(V.per==='tout'||(x.dt>=d1&&x.dt<=d2+'~'))&&okSt(x)&&(!qc||bas(x.cli).includes(qc))&&(!qn||bas(x.num).includes(qn))&&(!qq||bas(x.desc+' '+x.aff).includes(qq)));
+  const cle={num:x=>x.num,cli:x=>bas(x.cli),desc:x=>bas(x.desc||x.aff),ht:x=>x.ht,ech:x=>x.ech||'9999',paye:x=>x.st==='reglee'?'1'+(x.paye||''):x.st==='retard'?'0'+x.ech:'0'+(x.ech||'9999')};
+  const k=cle[V.tri]||cle.num,cmp=(u,v)=>typeof u==='number'?u-v:String(u).localeCompare(String(v),'fr',{numeric:true});
+  L.sort((x,y)=>cmp(k(x),k(y))*V.sens||cmp(y.num,x.num));
+  const som=l=>l.reduce((s,x)=>s+x.ht,0),nAtt=L.filter(x=>x.st!=='reglee').length,nRet=L.filter(x=>x.st==='retard').length;
+  const clients=[...new Set(toutes.map(x=>x.cli).filter(Boolean))].sort((u,v)=>u.localeCompare(v,'fr'));
+  const opt=(v,t,c)=>`<option value="${v}" ${c===v?'selected':''}>${t}</option>`;
+  const moisEx=Array.from({length:12},(_,i)=>`m${String(i+1).padStart(2,'0')}`);
+  const col=[['num','N° facture'],['cli','Client'],['desc','Descriptif'],['ht','Montant HT',1],['ech','Échéance'],['paye','Date de paiement'],['','']];
+  const paie=x=>x.st==='reglee'?(x.paye?dfr(x.paye):'Réglée'):x.st==='retard'
+    ?`<span class="fkR">En attente · échue depuis ${x.retard} j</span>${x.reste<x.ttc-0.005?`<div class="mut" style="font-size:11.5px">reste ${fkE(x.reste)} TTC</div>`:''}`
+    :`<span class="mut">En attente</span>${x.reste<x.ttc-0.005?`<div class="mut" style="font-size:11.5px">reste ${fkE(x.reste)} TTC</div>`:''}`;
+  const ligne=x=>`<tr class="${x.st==='retard'?'fkRet':''}" title="Facture du ${dfr(x.dt)} · ${fkE(x.ttc)} TTC${x.prov?' · créée dans Akteev, pas encore relue dans Axonaut':''}">
+    <td class="prim">${esc(x.num)}${x.prov?' <span class="mut" style="font-size:11px">(nouvelle)</span>':''}</td><td>${esc(x.cli)}</td>
+    <td>${x.desc?esc(x.desc):x.aff?'':'<span class="mut">—</span>'}${x.aff?` <span class="${x.desc?'fkAff':''}">${x.cmdId?`<a href="#/commandes/${x.cmdId}">${esc(x.aff)}</a>`:esc(x.aff)}</span>`:''}</td>
+    <td class="n">${fkE(x.ht)}</td><td class="${x.st==='retard'?'fkR':''}">${dfr(x.ech)}</td><td>${paie(x)}</td>
+    <td class="fkP">${x.pdf?`<a class="fkPdf" href="${esc(x.pdf)}" target="_blank" rel="noopener" title="Ouvrir le PDF de la facture ${esc(x.num)}">PDF</a>`:`<span class="fkPdf off" title="Lien du PDF pas encore connu dans Akteev">PDF</span>`}</td></tr>`;
+  const filtre=V.cli||V.num||V.q||V.st!=='tout'||V.per!=='tout';
+  $('main').innerHTML=`<style>.fkf{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;padding:12px 14px}.fkf select,.fkf input{border:1px solid var(--trait);border-radius:6px;padding:5px 8px;font-size:13px;background:#fff}
+   .fkf label{font-size:12px;color:var(--mut);display:flex;flex-direction:column;gap:2px}#fkT th[data-c]{cursor:pointer;user-select:none}#fkT th[data-c]:hover{color:var(--accent,#2563EB)}
+   #fkT tr.fkTot th{background:#F4F6FA;font-weight:700;font-size:13px;color:var(--txt,#111);text-transform:none;border-bottom:1px solid var(--trait)}
+   .fkR{color:var(--err,#C62828);font-weight:600}td.fkP{text-align:right;width:52px}
+   .fkPdf{display:inline-block;font-size:10.5px;font-weight:700;letter-spacing:.3px;color:#fff;background:#D93025;border-radius:4px;padding:2px 6px;text-decoration:none;line-height:1.4}
+   .fkPdf:hover{background:#B3261E}.fkPdf.off{background:#E3E6EC;color:#9AA1AC;cursor:default}.fkAff{font-size:11.5px;color:var(--mut);margin-left:4px}.fkPu{display:flex;gap:6px;flex-wrap:wrap;padding:0 14px 12px}
+   .fkPu button{border:1px solid var(--trait);background:#fff;border-radius:14px;padding:3px 10px;font-size:12.5px;cursor:pointer}.fkPu button.on{background:var(--accent,#2563EB);border-color:var(--accent,#2563EB);color:#fff}</style>
+  <div class="entete"><h1>Factures KTE</h1><span class="sous">Factures clients émises · ${V.per==='tout'?'toutes périodes':esc(lib)}</span>
+   <div class="act"><button class="btn" id="fkCsv">${ico('cal')}Exporter (CSV)</button><button class="btn" id="fkMaj">Recharger</button></div></div>
+  <div class="card" style="margin-bottom:14px">
+   <div class="fkf">
+    <label style="min-width:200px">Client<input id="fkCli" list="fkCliL" placeholder="Nom du client…" value="${esc(V.cli)}"><datalist id="fkCliL">${clients.map(c=>`<option value="${esc(c)}">`).join('')}</datalist></label>
+    <label>N° facture<input id="fkNum" placeholder="F2026-…" value="${esc(V.num)}" style="width:120px"></label>
+    <label style="flex:1;min-width:160px">Descriptif / affaire<input id="fkQ" placeholder="Objet, D26…" value="${esc(V.q)}"></label>
+    <label>Règlement<select id="fkSt">${opt('tout','Toutes les factures',V.st)}${opt('attente','En attente de règlement',V.st)}${opt('retard','En attente · échéance dépassée',V.st)}${opt('echoir','En attente · pas encore échues',V.st)}${opt('reglee','Réglées',V.st)}</select></label>
+    <label>Période (date de facture)<select id="fkPer">${opt('tout','Toutes',V.per)}${opt('ex',`Exercice ${an}`,V.per)}${opt('n1',`Exercice ${an-1}`,V.per)}<optgroup label="Mois de ${an}">${moisEx.map(m=>opt(m,MOIS_LONG(`${an}-${m.slice(1)}`),V.per)).join('')}</optgroup>${opt('libre','Période personnalisée',V.per)}</select></label>
+    ${V.per==='libre'?`<label>Du<input type="date" id="fkDu" value="${V.du}"></label><label>Au<input type="date" id="fkAu" value="${V.au}"></label>`:''}
+    ${filtre?'<button class="btn" id="fkRaz">Effacer les filtres</button>':''}
+   </div>
+   <div class="fkPu">${[['tout','Toutes'],['attente','En attente de règlement'],['retard','Échéance dépassée'],['reglee','Réglées']].map(([s,t])=>`<button data-st="${s}" class="${V.st===s?'on':''}">${t}</button>`).join('')}
+    <span class="mut" style="font-size:12.5px;align-self:center;margin-left:6px">${nAtt} en attente de règlement${nRet?` · <span class="fkR">${nRet} échéance${nRet>1?'s':''} dépassée${nRet>1?'s':''}</span>`:''}</span></div>
+  </div>
+  <div class="card" style="padding:0"><div class="tw"><table class="l" id="fkT"><thead>
+   <tr class="fkTot"><th>${L.length} facture${L.length>1?'s':''}</th><th></th><th></th><th class="n">${fkE(som(L))}</th><th></th><th colspan="2">${L.filter(x=>x.st!=='reglee').reduce((s,x)=>s+x.reste,0)>0.005?`<span style="font-weight:400;color:var(--mut)">reste dû ${fkE(L.filter(x=>x.st!=='reglee').reduce((s,x)=>s+x.reste,0))} TTC</span>`:''}</th></tr>
+   <tr>${col.map(([c,t,n])=>(c?`<th data-c="${c}" class="${n?'n':''}" title="Trier">${t}${V.tri===c?(V.sens>0?' ▲':' ▼'):''}</th>`:'<th style="width:52px"></th>')).join('')}</tr></thead>
+   <tbody>${L.map(ligne).join('')}</tbody></table></div>
+   ${L.length?'':'<div class="vide">Aucune facture pour ces critères</div>'}</div>
+  <div style="color:var(--mut);font-size:12px;margin:8px 2px">Source : factures Axonaut (avoirs en négatif), synchronisées par la tâche « Stats Axonaut → Akteev » ; les factures créées dans Akteev apparaissent tout de suite. Descriptif = objet de la commande (sinon du devis).</div>`;
+  const redess=()=>{ls.set('fkte',FKV);dessinerFkte()};
+  const set=(id,k)=>{const e=$(id);if(e)e.onchange=()=>{FKV[k]=e.value;redess()}};
+  set('fkSt','st');set('fkPer','per');set('fkDu','du');set('fkAu','au');
+  for(const [id,k] of [['fkCli','cli'],['fkNum','num'],['fkQ','q']]){const e=$(id);let t;
+    e.oninput=()=>{clearTimeout(t);t=setTimeout(()=>{FKV[k]=e.value;redess();const n=$(id);n.focus();n.setSelectionRange(n.value.length,n.value.length)},350)}}
+  document.querySelectorAll('.fkPu button[data-st]').forEach(b=>b.onclick=()=>{FKV.st=b.dataset.st;redess()});
+  document.querySelectorAll('#fkT th[data-c]').forEach(th=>th.onclick=()=>{const c=th.dataset.c;FKV.sens=FKV.tri===c?-FKV.sens:(c==='ht'||c==='num'?-1:1);FKV.tri=c;redess()});
+  if($('fkRaz'))$('fkRaz').onclick=()=>{FKV={...FKV0,tri:FKV.tri,sens:FKV.sens};redess()};
+  $('fkMaj').onclick=async()=>{await charger(T_STATS,true);dessinerFkte();majCompteurs();toast('Factures rechargées')};
+  $('fkCsv').onclick=()=>{const v=s=>`"${String(s??'').replace(/"/g,'""')}"`,n=x=>String((+x||0).toFixed(2)).replace('.',',');
+    const c=['N° facture;Date facture;Client;Descriptif;Affaire;Montant HT;Montant TTC;Échéance;Date de paiement;Reste dû TTC;Statut'].concat(L.map(x=>[v(x.num),x.dt,v(x.cli),v(x.desc),v(x.aff),n(x.ht),n(x.ttc),x.ech,x.paye,n(x.reste),x.st==='reglee'?'Réglée':x.st==='retard'?'Échéance dépassée':'En attente'].join(';'))).join('\r\n');
+    const u=URL.createObjectURL(new Blob(['\ufeff'+c],{type:'text/csv'})),l=document.createElement('a');l.href=u;l.download='factures-kte.csv';l.click();setTimeout(()=>URL.revokeObjectURL(u),2000)};
 }
 async function vueFinance(){
   document.title='Akteev – Analyse financière';FIN_MODE='fin';
