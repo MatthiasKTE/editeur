@@ -306,6 +306,41 @@ await attendre(300);
 const rz5 = await page.evaluate(() => { const tb = document.querySelector('#pzAff'); return tb ? colwCleTable(tb) : ''; });
 verif('… clé par type de page (n° de fiche remplacé)', /^#\/commandes\/:id\|main\|pzAff$/.test(rz5), rz5);
 
+// Ventes › Factures KTE (17/12/2026) : liste des factures clients, totaux au-dessus des colonnes, tri, filtres, retard en rouge
+r = await aller('#/fkte');
+ecranOk('Ventes › Factures KTE s’affiche', r);
+const fk = await page.evaluate(() => {
+  const TC = MODS.commandes.t, sauve = { c: S.rows[TC], s: S.rows[T_STATS], v: FKV };
+  S.rows[TC] = [...(S.rows[TC] || []), { id: 9950, 'N° affaire': 'D269950', Objet: 'Brides inox test', Client: [], Statut: null }];
+  S.rows[T_STATS] = [...(S.rows[T_STATS] || []).filter((x) => !/^\d{4}-\d{2}$/.test(txt(x.Mois))),
+    { id: 9995, Mois: '2026-11', Factures: JSON.stringify([
+      ['F2026-T10', '2026-11-02', 1, 'Client Alpha', 'D269950', 'D269950', 1000, 1200, 0, '2026-12-02', '2026-11-30', '', 1],
+      ['F2026-T11', '2026-11-03', 2, 'Client Beta', 'D269951', 'D269951', 250.5, 300.6, 300.6, '2020-01-15', '', '', 2],
+      ['F2026-T9', '2026-11-04', 2, 'Client Beta', '', '', 99.5, 119.4, 119.4, '2099-01-15', '', '', 3, 'https://axonaut.com/public/invoice/pdf/t9']]), Commandes: '[]' },
+    { id: 9996, Mois: 'FACT-PDF', Factures: JSON.stringify({ 'F2026-T10': 'https://axonaut.com/public/invoice/pdf/t10', 'F2026-T11': 'https://ailleurs.test/x.pdf' }) }];
+  const lire = () => { const t = document.querySelector('#fkT');
+    return { tot: [...t.querySelectorAll('tr.fkTot th')].map((x) => x.textContent.trim()), nums: [...t.querySelectorAll('tbody tr td.prim')].map((x) => x.textContent.trim()),
+      rouges: t.querySelectorAll('tbody td.fkR, tbody span.fkR').length, desc: t.querySelector('tbody')?.textContent.includes('Brides inox test'),
+      pdf: [...t.querySelectorAll('tbody tr')].map((tr) => tr.querySelector('td:last-child a.fkPdf')?.getAttribute('href') || (tr.querySelector('td:last-child .fkPdf.off') ? 'off' : '?')) }; };
+  const o = {};
+  FKV = { ...FKV0 }; dessinerFkte(); o.tout = lire();
+  document.querySelector('#fkT th[data-c="ht"]').click(); o.triHT = lire().nums;
+  document.querySelector('#fkT th[data-c="ht"]').click(); o.triHT2 = lire().nums;
+  FKV = { ...FKV0, st: 'attente' }; dessinerFkte(); o.attente = lire().nums;
+  FKV = { ...FKV0, st: 'retard' }; dessinerFkte(); o.retard = lire();
+  FKV = { ...FKV0, cli: 'alpha' }; dessinerFkte(); o.cli = lire().nums;
+  FKV = { ...FKV0, num: 't9' }; dessinerFkte(); o.num = lire().nums;
+  FKV = { ...FKV0 }; dessinerFkte();
+  S.rows[TC] = sauve.c; S.rows[T_STATS] = sauve.s; FKV = sauve.v;
+  return o;
+});
+verif('… nombre de factures et somme HT au-dessus des colonnes', fk.tout.tot[0] === '3 factures' && /1\s?350,00/.test(fk.tout.tot[3]), JSON.stringify(fk.tout.tot));
+verif('… tri par n° décroissant par défaut (numérique), puis par montant au clic', JSON.stringify(fk.tout.nums) === '["F2026-T11","F2026-T10","F2026-T9"]' && fk.triHT[0] === 'F2026-T10' && fk.triHT2[0] === 'F2026-T9', JSON.stringify(fk));
+verif('… échéance dépassée non réglée en rouge (échéance + paiement), descriptif = objet de la commande', fk.tout.rouges === 2 && fk.tout.desc, JSON.stringify(fk.tout));
+verif('… filtres règlement : en attente (2), échéance dépassée (1)', fk.attente.length === 2 && JSON.stringify(fk.retard.nums) === '["F2026-T11"]' && fk.retard.tot[0] === '1 facture', JSON.stringify(fk));
+verif('… icône PDF en bout de ligne : lien Axonaut (JSON mensuel ou ligne FACT-PDF), grisée sinon', JSON.stringify(fk.tout.pdf) === '["off","https://axonaut.com/public/invoice/pdf/t10","https://axonaut.com/public/invoice/pdf/t9"]', JSON.stringify(fk.tout.pdf));
+verif('… filtres client et n° de facture', JSON.stringify(fk.cli) === '["F2026-T10"]' && JSON.stringify(fk.num) === '["F2026-T9"]', JSON.stringify(fk));
+
 // 5. Contrôles globaux sur tout le parcours
 console.log('\n5. Contrôles sur tout le parcours');
 const suppr = fb.journal.filter((j) => /DELETE/.test(j.methode));
