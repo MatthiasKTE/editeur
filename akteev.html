@@ -5508,7 +5508,7 @@ async function documentsAffaire(cde){
   devis.forEach(r=>ligneEd('devis',r));
   if(!estDv&&peutVoir('devis')&&cde['PDF devis Axonaut'])cli.push(doc({ico:'pdf',lab:'Devis Axonaut',url:cde['PDF devis Axonaut']}));
   if(!estDv&&D.arc)D.arc.filter(r=>lie(r,'Affaire')||txt(r['N° ARC'])==='ARC-'+n).sort(tri('arc')).forEach(r=>ligneEd('arc',r));
-  if(!estDv&&D.bl)D.bl.filter(r=>lie(r,'Affaire')||String(txt(r['N° BL'])).startsWith('BL-'+n+'-')).sort(tri('bl')).forEach(r=>ligneEd('bl',r));
+  if(!estDv&&D.bl)D.bl.filter(r=>lie(r,'Affaire')||blDe(txt(r['N° BL']),n)).sort(tri('bl')).forEach(r=>ligneEd('bl',r));
   if(cli.length)G.push([estDv?'Offre KTE':'Commande client',cli]);
   /* 2. Commandes fournisseurs */
   if(!estDv&&D.cf){const L=[];
@@ -6192,8 +6192,17 @@ async function pdfTaches(cde,TT){
   const nbP=doc.getNumberOfPages();for(let i=1;i<=nbP;i++){doc.setPage(i);doc.setFontSize(8);doc.setTextColor(120);doc.text(p(`${n} - édité le ${new Date().toLocaleDateString('fr-FR')} - page ${i}/${nbP}`),283,203,{align:'right'})}
   return doc.output('blob')}
 
+/* Numérotation des BL (règle de Matthias du 17/12/2026) : 1er BL complet → BL-<affaire> sans suffixe ;
+   1er BL partiel → BL-<affaire>-01 (il y aura au moins un -02) ; BL suivants → -02, -03… (un BL sans suffixe compte
+   comme le n° 1). Les BL déjà créés en -01 ne sont pas renommés. Même règle dans l'éditeur (index.html). */
+const blDe=(num,n)=>{num=String(num||'');return num==='BL-'+n||num.startsWith('BL-'+n+'-')};
+function numBL(n,existants,complet){
+  const L=existants.map(String).filter(x=>blDe(x,n));
+  if(!L.length)return complet?'BL-'+n:'BL-'+n+'-01';
+  const suf=Math.max(...L.map(x=>x==='BL-'+n?1:(+x.split('-').pop()||1)))+1;
+  return `BL-${n}-${String(suf).padStart(2,'0')}`}
 /* ---------- Bons de livraison : création en un clic depuis une commande ----------
-   Même logique que l'éditeur : n° BL-<affaire>-NN, lignes reprises de l'ARC (sinon du devis), « Déjà livré » =
+   Même logique que l'éditeur : n° selon numBL (BL-<affaire> si 1er BL complet, sinon -01, -02…), lignes reprises de l'ARC (sinon du devis), « Déjà livré » =
    somme des BL précédents de l'affaire ; « Livré » = reste par défaut (BL complet) ou quantités saisies (partiel).
    Le BL est créé en Brouillon ; la mise en page / validation / PDF se fait dans l'éditeur (?bl=…). */
 const T_LBL=1261381,T_LARC=1261373,T_LDV=1261171;
@@ -6217,14 +6226,13 @@ async function fenetreBL(cde){
   const ord=(a,b)=>(+a.Ordre||0)-(+b.Ordre||0)||a.id-b.id;
   const src=arc?LARC.filter(l=>ids(l.ARC).includes(arc.id)):dv?LDV.filter(l=>ids(l.Devis).includes(dv.id)):[];
   src.sort(ord);
-  const prec=BL.filter(b=>String(txt(b['N° BL'])).startsWith('BL-'+n+'-')&&!/annul/i.test(txt(b.Statut)));
+  const prec=BL.filter(b=>blDe(txt(b['N° BL']),n)&&!/annul/i.test(txt(b.Statut)));
   const deja={};for(const b of prec)for(const l of LBL.filter(x=>ids(x.BL).includes(b.id)))deja[l.Description]=(deja[l.Description]||0)+(+l['Quantité livrée']||0);
   const lignes=src.map(l=>{const c=+l['Quantité']||0,d=deja[l.Description]||0;return{l,c,d,reste:Math.max(0,c-d)}}).filter(x=>x.reste>0||!prec.length);
-  const suf=Math.max(0,...BL.map(b=>String(txt(b['N° BL']))).filter(x=>x.startsWith('BL-'+n+'-')).map(x=>+x.split('-').pop()||0))+1;
-  const num=`BL-${n}-${String(suf).padStart(2,'0')}`;
+  const tousN=BL.map(b=>txt(b['N° BL']));let num=numBL(n,tousN,true);
   if(!src.length){$('mCorps').innerHTML=`<div class="vide">Aucune ligne trouvée : ni ARC (ARC-${esc(n)}) ni devis ${esc(n)} avec des lignes.<br>Créez le BL dans l’éditeur.</div>`;$('mPied').innerHTML=`<button class="btn" onclick="fermerModal()">Fermer</button><a class="btn p" href="${EDITEUR}?bl=" target="_blank">Ouvrir l’éditeur</a>`;return}
   if(!lignes.length){$('mCorps').innerHTML=`<div class="vide">Tout est déjà livré pour ${esc(n)} (${prec.length} BL).</div>`;$('mPied').innerHTML=`<button class="btn" onclick="fermerModal()">Fermer</button>`;return}
-  $('mCorps').innerHTML=`<div class="mut" style="margin-bottom:8px">${esc(num)} · ${esc(txt(cde.Client))} · lignes reprises ${arc?'de l’'+esc(txt(arc['N° ARC'])):'du devis '+esc(n)}${prec.length?` · ${prec.length} BL précédent(s)`:''}</div>
+  $('mCorps').innerHTML=`<div class="mut" style="margin-bottom:8px"><span id="blNum">${esc(num)}</span> · ${esc(txt(cde.Client))} · lignes reprises ${arc?'de l’'+esc(txt(arc['N° ARC'])):'du devis '+esc(n)}${prec.length?` · ${prec.length} BL précédent(s)`:''}</div>
    <table class="l"><thead><tr><th style="cursor:default">Désignation</th><th class="n" style="cursor:default">Commandé</th><th class="n" style="cursor:default">Déjà livré</th><th class="n" style="cursor:default">À livrer</th></tr></thead><tbody>
    ${lignes.map((x,i)=>`<tr style="cursor:default"><td style="white-space:normal">${esc(txt(x.l.Description))}${x.l['Précisions']?`<div class="mut" style="font-size:12px">${esc(String(txt(x.l['Précisions'])).split('\n')[0]).slice(0,80)}</div>`:''}</td><td class="n">${nb(x.c)}</td><td class="n">${nb(x.d)}</td><td class="n"><input type="number" min="0" step="any" data-i="${i}" value="${x.reste}" style="width:80px;text-align:right;border:1px solid var(--trait);border-radius:6px;padding:4px 6px"></td></tr>`).join('')}
    </tbody></table>
@@ -6232,11 +6240,12 @@ async function fenetreBL(cde){
   $('mPied').innerHTML=`<button class="btn" onclick="fermerModal()">Annuler</button><button class="btn" id="blTout">Tout le reste</button><button class="btn p" id="blOk">Créer le BL</button>`;
   const ins=[...$('mCorps').querySelectorAll('input[data-i]')];
   const complet=()=>lignes.every((x,i)=>(+ins[i].value||0)>=x.reste);
-  const maj=()=>{$('blLiv').checked=complet();$('blOk').textContent=complet()?'Créer le BL complet':'Créer le BL partiel'};
+  const maj=()=>{num=numBL(n,tousN,complet());$('blNum').textContent=num;$('blLiv').checked=complet();$('blOk').textContent=(complet()?'Créer le BL complet':'Créer le BL partiel')+' '+num};
   ins.forEach(i=>i.oninput=maj);maj();
   $('blTout').onclick=()=>{ins.forEach((e,i)=>e.value=lignes[i].reste);maj()};
   $('blOk').onclick=async()=>{
     const q=ins.map(e=>Math.max(0,+e.value||0));if(!q.some(x=>x>0))return toast('Aucune quantité à livrer',true);
+    num=numBL(n,tousN,complet());
     $('blOk').disabled=true;$('blOk').textContent='Création…';
     try{
       const ex=await api(`/rows/table/${MODS.bl.t}/?user_field_names=true&size=1&filter__N° BL__equal=${encodeURIComponent(num)}`);
