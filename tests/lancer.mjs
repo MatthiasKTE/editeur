@@ -342,6 +342,16 @@ verif('… icône PDF en bout de ligne : lien Axonaut (JSON mensuel ou ligne FAC
 verif('… filtres client et n° de facture', JSON.stringify(fk.cli) === '["F2026-T10"]' && JSON.stringify(fk.num) === '["F2026-T9"]', JSON.stringify(fk));
 
 // 5. Contrôles globaux sur tout le parcours
+// Numérotation des BL (règle du 17/12/2026) : 1er BL complet sans suffixe, 1er partiel -01, suivants -02…
+{
+  const r = await page.evaluate(() => [
+    numBL('D269001', [], true), numBL('D269001', [], false),
+    numBL('D269001', ['BL-D269001'], true), numBL('D269001', ['BL-D269001-01'], false),
+    numBL('D269001', ['BL-D269001-01', 'BL-D269001-02', 'BL-D2690011'], true),
+    blDe('BL-D269001', 'D269001'), blDe('BL-D2690011', 'D269001')]);
+  verif('BL : 1er complet = BL-<affaire>, 1er partiel = -01', r[0] === 'BL-D269001' && r[1] === 'BL-D269001-01', r.join(' '));
+  verif('BL : après BL-<affaire> ou -01 → -02, puis -03 ; autre affaire ignorée', r[2] === 'BL-D269001-02' && r[3] === 'BL-D269001-02' && r[4] === 'BL-D269001-03' && r[5] && !r[6], r.join(' '));
+}
 console.log('\n5. Contrôles sur tout le parcours');
 const suppr = fb.journal.filter((j) => /DELETE/.test(j.methode));
 verif('Aucune suppression de ligne Baserow', !suppr.length, suppr.map((j) => j.nomTable + ' #' + j.id).join(', '));
