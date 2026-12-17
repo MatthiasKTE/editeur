@@ -3259,6 +3259,20 @@ function feCles(aff,file){file=file||feFile();const L=feCmdsAff(aff),o={};if(L.l
     while(pris.has(aff+'-'+n)||file[aff+'-'+n])n++;o[c.id]=aff+'-'+n;pris.add(o[c.id])}
   return o}
 function feCle(c,file){const aff=feAff(c);return feCles(aff,file)[c.id]||aff}
+/* Factures d'une commande (fiche client, colonnes Facturé / Encaissé – 17/12/2026) : X = finDonnees(). Affaire à une commande : toutes
+   les factures de l'affaire. Plusieurs commandes : factures créées dans Akteev pour cette commande (lignes FACT-… : numéro + cmdId), puis les
+   autres factures de l'affaire, par date, à la 1re commande qui a encore de la place (montant HT). Encaissé HT = HT × (TTC − reste) / TTC. */
+function factCmd(c,X,file){const aff=feAff(c),F=(X.toutesF||[]).filter(f=>f.aff===aff),L=feCmdsAff(aff);let mes=F;
+  if(L.length>1&&L.some(x=>x.id===c.id)){file=file||feFile();const lien={};
+    for(const[k,v]of Object.entries(file))if(feAffBase(k)===aff&&v?.statut==='Créée'&&v.numero)lien[v.numero]=+v?.brouillon?.cmdId;
+    const place={};for(const x of L)place[x.id]=+x['Montant HT (€)']||0;const att={};
+    for(const f of F){const id=lien[f.num];if(id&&place[id]!=null){(att[id]=att[id]||[]).push(f);place[id]-=f.ht}}
+    for(const f of [...F].filter(f=>!(lien[f.num]&&place[lien[f.num]]!=null)).sort((a,b)=>String(a.date).localeCompare(String(b.date)))){
+      const x=L.find(y=>place[y.id]>=f.ht-1)||L.find(y=>place[y.id]>1)||L[L.length-1];(att[x.id]=att[x.id]||[]).push(f);place[x.id]-=f.ht}
+    mes=att[c.id]||[]}
+  return factSomme(mes)}
+function factSomme(F){let ht=0,enc=0;for(const f of F){ht+=f.ht;const ttc=+f.ttc||0;enc+=ttc>0?f.ht*Math.max(0,Math.min(1,(ttc-(+f.reste||0))/ttc)):(f.paye?f.ht:0)}
+  return{ht:Math.round(ht*100)/100,enc:Math.round(enc*100)/100}}
 /* Facturé HT d'une commande ; tot = factures de l'affaire (Axonaut + créées dans Akteev) */
 function feFaCmd(c,tot,file){const aff=feAff(c),L=feCmdsAff(aff);tot=+tot||0;if(L.length<=1||!L.some(x=>x.id===c.id))return tot;
   file=file||feFile();const lie={};let sl=0;
@@ -4870,19 +4884,21 @@ async function dessinerAffairesClient(row,i,mode){
   const d10=v=>{const t=String(v||'').trim();const m=t.match(/^(\d{2})\/(\d{2})\/(\d{4})/);return m?`${m[3]}-${m[2]}-${m[1]}`:t.slice(0,10)};
   let L=[];
   if(mode==='cmd'){
+    let XF=null,FF=null;if(mt)try{await charger(T_STATS);XF=finDonnees();FF=feFile()}catch(e){}
     L=C.filter(r=>ids(r.Client).includes(row.id)).map(r=>{
       const st=txt(r.Statut),bls=BL.filter(b=>ids(b.Affaire).includes(r.id)||ids(r.BL).includes(b.id)),dBL=bls.map(b=>String(b.Date||'').slice(0,10)).filter(Boolean).sort().pop()||'';
       const livree=/^(Livrée|Soldée)$/.test(st),prev=String(r['Date Livraison']||'').slice(0,10);
       const dv=ids(r.Devis).map(id=>DV.find(d=>d.id===id)).filter(Boolean);
       const ref=String(txt(r['Réf. consultation client'])||'').trim()||(dv.map(d=>String(txt(d['Réf. consultation client'])||'').trim()).find(Boolean)||'');
       return{r,k:'commandes',n:txt(r['N° affaire']),dc:d10(r['Date cde client']||r['Date réception']),ref,cde:txt(r['N° Cde Client']),who:String(txt(r.Interlocuteur)||'').trim(),obj:txt(r.Objet),
-        pcs:r['Nb pièces']!=null&&r['Nb pièces']!==''?+r['Nb pièces']:null,mt:r['Montant HT (€)']!=null&&r['Montant HT (€)']!==''?+r['Montant HT (€)']:null,st,livree,dLiv:livree?(dBL||prev):prev,hors:/^(Annulée|Perdu)$/.test(st)}});
+        pcs:r['Nb pièces']!=null&&r['Nb pièces']!==''?+r['Nb pièces']:null,mt:r['Montant HT (€)']!=null&&r['Montant HT (€)']!==''?+r['Montant HT (€)']:null,st,livree,dLiv:livree?(dBL||prev):prev,hors:/^(Annulée|Perdu)$/.test(st),
+        ...(XF?(o=>({fa:o.ht,enc:o.enc}))(factCmd(r,XF,FF)):{})}});
     const cid=String(row['ID Axonaut']||'').trim(),vus=new Set(L.map(x=>x.n));
     if(cid)try{await charger(T_STATS);const SD=statsDonnees(),X=finDonnees(),G={};
       for(const c of SD.C)if(String(c.cid)===cid&&c.aff&&!vus.has(c.aff)){const g=G[c.aff]||(G[c.aff]={aff:c.aff,dc:'',mt:0,fa:0,dF:''});g.mt+=c.ht;if(!g.dc||c.date<g.dc)g.dc=String(c.date).slice(0,10);if(c.livr)g.livr=String(c.livr).slice(0,10)}
-      for(const x of X.toutesF)if(String(x.cid)===cid&&x.aff&&!vus.has(x.aff)){const g=G[x.aff]||(G[x.aff]={aff:x.aff,dc:'',mt:0,fa:0,dF:''});g.fa+=x.ht;if(!g.dF||x.date>g.dF)g.dF=x.date;if(!g.dc1||x.date<g.dc1)g.dc1=x.date}
+      for(const x of X.toutesF)if(String(x.cid)===cid&&x.aff&&!vus.has(x.aff)){const g=G[x.aff]||(G[x.aff]={aff:x.aff,dc:'',mt:0,fa:0,dF:'',F:[]});g.fa+=x.ht;g.F=g.F||[];g.F.push(x);if(!g.dF||x.date>g.dF)g.dF=x.date;if(!g.dc1||x.date<g.dc1)g.dc1=x.date}
       for(const g of Object.values(G)){const sold=g.fa>0&&(!g.mt||g.fa>=g.mt-1);
-        L.push({r:null,ax:true,n:g.aff,dc:g.dc||g.dc1||'',dcFact:!g.dc,ref:'',cde:'',who:'',obj:'',pcs:null,mt:g.mt||g.fa,st:sold?'Facturée (Axonaut)':g.fa?'Facturée en partie (Axonaut)':'Commandée (Axonaut)',livree:sold,dLiv:sold?'':(g.livr||''),dFact:g.dF,hors:false})}
+        L.push({r:null,ax:true,n:g.aff,dc:g.dc||g.dc1||'',dcFact:!g.dc,ref:'',cde:'',who:'',obj:'',pcs:null,mt:g.mt||g.fa,st:sold?'Facturée':g.fa?'Facturée en partie':'Commandée',livree:sold,dLiv:sold?'':(g.livr||''),dFact:g.dF,hors:false,...(o=>({fa:o.ht,enc:o.enc}))(factSomme(g.F||[]))})}
     }catch(e){}
   }else{
     L=DV.filter(r=>ids(r.Client).includes(row.id)).map(r=>{const st=txt(r.Statut)||'—';
@@ -4891,13 +4907,15 @@ async function dessinerAffairesClient(row,i,mode){
   const q=norm(f.q).split(/\s+/).filter(Boolean),stSel=f.st[mode];
   const V=L.filter(x=>(!f.du||x.dc>=f.du)&&(!f.au||(x.dc&&x.dc<=f.au))&&(!stSel.length||stSel.includes(x.st))&&(!f.who||x.who===f.who)
       &&(!q.length||(s=>q.every(w=>s.includes(w)))(norm([x.n,x.ref,x.cde,x.who,x.obj,x.st,x.dc?dfr(x.dc):''].join(' ')))));
-  const [tk,ts]=f.tri[mode],num=new Set(['mt','pcs']);
+  const [tk,ts]=f.tri[mode],num=new Set(['mt','pcs','fa','enc']);
   V.sort((p,o)=>{let a1=p[tk],b1=o[tk];if(num.has(tk)){a1=a1??-1;b1=b1??-1;return(a1-b1)*ts}a1=String(a1||'');b1=String(b1||'');
     if(!a1&&b1)return 1;if(a1&&!b1)return-1;return a1.localeCompare(b1,'fr',{numeric:true})*ts||String(o.dc).localeCompare(String(p.dc))});
-  const ok=V.filter(x=>!x.hors),pcs=ok.reduce((s1,x)=>s1+(x.pcs||0),0),sansP=ok.filter(x=>x.pcs==null&&!x.ax).length,tot=ok.reduce((s1,x)=>s1+(x.mt||0),0);
+  const ok=V.filter(x=>!x.hors),pcs=ok.reduce((s1,x)=>s1+(x.pcs||0),0),sansP=ok.filter(x=>x.pcs==null&&!x.ax).length,tot=ok.reduce((s1,x)=>s1+(x.mt||0),0),totFa=ok.reduce((s1,x)=>s1+(x.fa||0),0),totEnc=ok.reduce((s1,x)=>s1+(x.enc||0),0);
+  const fe=mt&&mode==='cmd'; // colonnes Facturé / Encaissé (17/12/2026)
+  const pctH=(v,m)=>{if(!m||m<=0)return v>0?'':'';const p=Math.round(v/m*100);const c=p>=100?'#15803D':p<=0?'var(--err)':'#D97706';return`<div style="font-size:11.5px;font-weight:600;color:${c}">${p} %</div>`};
   const sts=[...new Set(L.map(x=>x.st))].sort((p,o)=>p.localeCompare(o,'fr'));
   const exo=f.du===`${an}-01-01`&&!f.au,passe=!f.du&&f.au===`${+an-1}-12-31`,tout=!f.du&&!f.au;
-  const COLS=[['dc','N° / Date / Statut'],['ref',mode==='cmd'?'Consultation / Cde client':'Consultation client'],['who','Interlocuteur'],['obj','Objet'],['pcs','Pièces','n'],...(mt?[['mt','Montant HT','n']]:[]),...(mode==='cmd'?[['dLiv','Livraison']]:[])];
+  const COLS=[['dc','N° / Date / Statut'],['ref',mode==='cmd'?'Consultation / Cde client':'Consultation client'],['who','Interlocuteur'],['obj','Objet'],['pcs','Pièces','n'],...(mt?[['mt','Montant HT','n']]:[]),...(fe?[['fa','Facturé','n'],['enc','Encaissé','n']]:[]),...(mode==='cmd'?[['dLiv','Livraison']]:[])];
   const vide='<span class="mut">—</span>';
   let h=`<div class="outils" style="flex-wrap:wrap;gap:6px">
     <input type="search" id="clQ" class="ed" style="border:1px solid var(--trait);width:250px;margin:0" placeholder="Rechercher : n°, consultation, ${mode==='cmd'?'cde client, ':''}nom, objet…" value="${esc(f.q)}">
@@ -4907,7 +4925,7 @@ async function dessinerAffairesClient(row,i,mode){
   h+=`<div class="tw"><table class="l notri" id="clAff"><thead>
    <tr style="cursor:default"><th style="cursor:default;text-transform:none;letter-spacing:0;color:var(--txt);font-size:14px;background:#fff">${V.length}<div class="mut" style="font-size:11px;font-weight:500">${mode==='cmd'?'commande(s)':'devis'}</div></th><th style="background:#fff"></th><th style="background:#fff"></th><th style="background:#fff"></th>
     <th class="n" style="cursor:default;text-transform:none;letter-spacing:0;color:var(--txt);font-size:14px;background:#fff">${nb(pcs)}<div class="mut" style="font-size:11px;font-weight:500">pièces${sansP?' · '+sansP+' sans nb':''}</div></th>
-    ${mt?`<th class="n" style="cursor:default;text-transform:none;letter-spacing:0;color:var(--txt);font-size:14px;background:#fff">${eur(tot)}<div class="mut" style="font-size:11px;font-weight:500">HT${V.length>ok.length?' hors '+(mode==='cmd'?'annulées':'annulés / refusés'):''}</div></th>`:''}${mode==='cmd'?'<th style="background:#fff"></th>':''}</tr>
+    ${mt?`<th class="n" style="cursor:default;text-transform:none;letter-spacing:0;color:var(--txt);font-size:14px;background:#fff">${eur(tot)}<div class="mut" style="font-size:11px;font-weight:500">HT${V.length>ok.length?' hors '+(mode==='cmd'?'annulées':'annulés / refusés'):''}</div></th>`:''}${fe?[totFa,totEnc].map((v,j)=>`<th class="n" style="cursor:default;text-transform:none;letter-spacing:0;color:var(--txt);font-size:14px;background:#fff">${eur(v)}<div class="mut" style="font-size:11px;font-weight:500">HT ${j?'encaissé':'facturé'}</div>${pctH(v,tot)}</th>`).join(''):''}${mode==='cmd'?'<th style="background:#fff"></th>':''}</tr>
    <tr>${COLS.map(([k1,l1,c1])=>`<th class="${c1||''}" data-cltri="${k1}">${esc(l1)} <span class="fl">${tk===k1?(ts>0?'▲':'▼'):''}</span></th>`).join('')}</tr></thead><tbody>`+
     V.map(x=>{const retard=mode==='cmd'&&!x.livree&&!x.hors&&x.dLiv&&x.dLiv<a;
       const liv=mode!=='cmd'?'':x.hors?vide:x.livree?(x.dLiv?dfr(x.dLiv):x.dFact?`<span class="mut">facturée le ${dfr(x.dFact)}</span>`:'<span class="mut">livrée</span>'):x.dLiv?`<b style="color:${retard?'var(--err)':'#15803D'}">${dfr(x.dLiv)}</b><div style="font-size:11.5px;color:${retard?'var(--err)':'#15803D'}">${retard?'prévue, dépassée':'prévue'}</div>`:'<span style="color:#15803D;font-size:12px">à planifier</span>';
@@ -4916,7 +4934,7 @@ async function dessinerAffairesClient(row,i,mode){
         <td>${x.ref?esc(x.ref):vide}${mode==='cmd'?`<div class="mut" style="font-size:11.5px">${x.cde?'Cde '+esc(x.cde):''}</div>`:''}</td>
         <td>${x.who?`<a href="#" data-clwho="${esc(x.who)}">${esc(x.who)}</a>`:vide}</td>
         <td style="min-width:120px">${x.obj?esc(String(x.obj).slice(0,140)):vide}</td>
-        <td class="n">${x.pcs!=null?nb(x.pcs):vide}</td>${mt?`<td class="n">${x.mt!=null?eur(x.mt):vide}</td>`:''}${mode==='cmd'?`<td style="white-space:nowrap">${liv}</td>`:''}</tr>`}).join('')+'</tbody></table></div>';
+        <td class="n">${x.pcs!=null?nb(x.pcs):vide}</td>${mt?`<td class="n">${x.mt!=null?eur(x.mt):vide}</td>`:''}${fe?[x.fa,x.enc].map(v=>`<td class="n" style="white-space:nowrap">${v!=null?eur(v)+pctH(v,x.mt):vide}</td>`).join(''):''}${mode==='cmd'?`<td style="white-space:nowrap">${liv}</td>`:''}</tr>`}).join('')+'</tbody></table></div>';
   if(!V.length)h+=`<div class="vide">Aucun${mode==='cmd'?'e commande':' devis'} sur cette sélection</div>`;
   if(mode==='cmd'&&L.some(x=>x.ax))h+='<div class="plus mut" style="font-size:12px">Les affaires grisées « Axonaut » sont antérieures à Akteev (reprises des commandes et factures Axonaut).</div>';
   const pos=document.activeElement?.id==='clQ'?document.activeElement.selectionStart:null;
