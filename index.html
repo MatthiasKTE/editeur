@@ -562,6 +562,9 @@ async function valider(){
   try{const r=await publierPDF();msg(`Validé en v.${v}. `+r.texte,r.ok?'ok':'warn')}
   catch(e){console.error(e);msg(`Validé en v.${v}, mais le PDF n'a pas pu être créé (${e.message}). Utilisez « 📄 PDF » pour réessayer.`,'err')}
 }
+/* Transport, port, frais, emballage, remise : facturés mais jamais livrés, donc jamais sur un BL (règle de Matthias du 23/12/2026).
+   « Remise en état… » et « Port-… » sont de vraies prestations / pièces. Même règle dans Akteev (akteev.html). */
+const SANS_BL=/^(transport|frais|port|emballage|remise(?!\s+(?:en|à|a)\s)|livraison|delivery)\b(?!-)/i,aLivrer=L=>{const p=L.filter(l=>!SANS_BL.test(String(l.Description||'').trim()));return p.length?p:L};
 /* Numérotation des BL (règle de Matthias du 17/12/2026) : 1er BL complet → BL-<affaire> ; 1er BL partiel → BL-<affaire>-01 ;
    suivants → -02, -03… (un BL sans suffixe compte comme le n° 1). Les BL déjà créés en -01 ne sont pas renommés.
    Même règle dans Akteev (numBL). */
@@ -612,7 +615,7 @@ async function nouveau(){
       corps={...base,'N° BL':num,'N° commande client':arc?.['N° commande client']||aff?.['N° Cde Client']||'','Adresse de livraison':arc?.['Adresse de livraison']||''};
       if(arc)corps.ARC=[arc.id];
       if(src){if(!corps.Client?.length)corps.Client=ids(src.Client);if(!corps['Référent KTE']?.length)corps['Référent KTE']=ids(src['Référent KTE']);
-        const ls=arc?await lignesDe(DOCS.arc.lt,'Lignes ARC',arc):await lignesDe(DOCS.devis.lt,'Lignes de devis',devis);
+        const ls=aLivrer(arc?await lignesDe(DOCS.arc.lt,'Lignes ARC',arc):await lignesDe(DOCS.devis.lt,'Lignes de devis',devis));
         nouvLignes=ls.map(l=>{const c=+l['Quantité']||0,d=deja[l.Description]||0;return{Description:l.Description,'Précisions':l['Précisions']||'',Rep:l.Rep,Vignette:fic(l.Vignette),'Vignette PDF':l['Vignette PDF']||'','Quantité commandée':c,'Déjà livré':d,'Quantité livrée':Math.max(0,c-d)}}).filter(l=>l['Quantité livrée']>0||!precedents.length)}
     }
   }
