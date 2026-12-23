@@ -263,6 +263,27 @@ verif('… liste des commandes : seule la 1re est « facturée »', fm.f1 === tr
 verif('… après la facture de la 2e : plus listée, sa clé reste D269900-2, facturé 3 975 €', fm.apres.length === 0 && fm.k2b === 'D269900-2' && fm.fa2b === 3975, JSON.stringify(fm));
 verif('… facture créée dans Akteev comptée tout de suite sur l’affaire (CA immédiat)', fm.prov === 365 + 3975, String(fm.prov));
 
+// Factures à éditer : somme des factures cochées (23/12/2026)
+const som = await page.evaluate(async () => {
+  const oL = feListe, oC = feCharger, oV = { ...FEV }, oO = CPV.o;
+  const x = (k, reste, statut) => ({ k, c: { id: 1, Client: [{ id: 1, value: 'Client T' }] }, bls: [], mt: reste, fa: 0, reste, livr: '2026-12-01', q: statut ? { statut, numero: 'F-T' } : undefined });
+  feListe = () => [x('T1', 1000.5), x('T2', 250.25), ...Array.from({ length: 30 }, (_, i) => x('R' + i, 10)), x('T3', 9999, 'Créée')];
+  feCharger = async () => {}; CPV.o = 'fe'; FEV.mode = ''; FEV.sel = ['T3'];
+  await dessinerFactEdit();
+  const z = () => { const e = document.getElementById('feSom'); return e.hidden ? '' : e.textContent.replace(/\s/g, ' '); };
+  const clic = (k) => document.querySelector(`.feC[value="${k}"]`).click();
+  const o = { vide: z() }; clic('T1'); o.un = z(); clic('T2'); o.deux = z();
+  const r = document.getElementById('feSom').getBoundingClientRect(); o.visible = r.top >= 0 && r.bottom <= innerHeight;
+  window.__fin = () => { feListe = oL; feCharger = oC; Object.assign(FEV, oV); CPV.o = oO; };
+  return o;
+});
+if (CAPTURES) await page.screenshot({ path: SORTIE + 'factures-somme.png' });
+Object.assign(som, await page.evaluate(() => {
+  const z = () => { const e = document.getElementById('feSom'); return e.hidden ? '' : e.textContent.replace(/\s/g, ' '); };
+  document.getElementById('feTout').click(); const tout = z(); document.getElementById('feTout').click(); const rien = z(); window.__fin(); return { tout, rien };
+}));
+verif('Factures à éditer : somme HT des factures cochées, visible sans défiler, cachée si rien n’est coché, sans les factures déjà créées', som.vide === '' && som.un === '1 facture cochée1 000,50 € HT' && som.deux === '2 factures cochées1 250,75 € HT' && som.visible && som.tout === '32 factures cochées1 550,75 € HT' && som.rien === '', JSON.stringify(som));
+
 // Fiche client : colonnes Facturé / Encaissé (17/12/2026)
 const fs1 = await page.evaluate(() => {
   const a = factSomme([{ ht: 100, ttc: 120, reste: 60 }, { ht: 50, ttc: 60, reste: 0 }, { ht: 20, ttc: 24, reste: 24 }]);
