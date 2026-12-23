@@ -284,6 +284,31 @@ Object.assign(som, await page.evaluate(() => {
 }));
 verif('Factures à éditer : somme HT des factures cochées, visible sans défiler, cachée si rien n’est coché, sans les factures déjà créées', som.vide === '' && som.un === '1 facture cochée1 000,50 € HT' && som.deux === '2 factures cochées1 250,75 € HT' && som.visible && som.tout === '32 factures cochées1 550,75 € HT' && som.rien === '', JSON.stringify(som));
 
+// Facture : frais de transport du devis repris (jamais sur le BL) et corrections proposées dans le bandeau rouge (23/12/2026, cas D265130)
+const tr = await page.evaluate(() => {
+  const TC = MODS.commandes.t, sv = { c: S.rows[TC], d: S.rows[1261171], bl: S.rows[T_LBL], a: S.rows[T_LARC], v: { ...FEV } };
+  const lien = (id) => [{ id, value: 'x' }];
+  const c = { id: 9950, 'N° affaire': 'D269950', Client: lien(1), ARC: [], Devis: lien(9950), BL: lien(9950), 'Montant HT (€)': '4300' };
+  S.rows[TC] = [...(sv.c || []), c]; S.rows[T_LARC] = [];
+  S.rows[1261171] = [{ id: 1, Devis: lien(9950), Ordre: '1', Rep: '1', Description: 'Reprise T', 'Quantité': '30', 'Prix unitaire HT': '90' }, { id: 2, Devis: lien(9950), Ordre: '2', Description: 'Transport retour', 'Quantité': '1', 'Prix unitaire HT': '1600' }];
+  S.rows[T_LBL] = [{ id: 1, BL: lien(9950), Ordre: '1', Rep: '1', Description: 'Reprise T (BL)', 'Quantité livrée': '30' }];
+  const x = (fa) => ({ k: 'D269950', c, bls: [{ id: 9950, 'N° BL': 'BL-T' }], mt: 4300, fa, reste: 4300 - fa });
+  const b = feBrouillon(x(0)), o = { ht: feTot(b).ht, noms: b.lignes.map((l) => l.nom), deja: feBrouillon(x(1600)).lignes.length };
+  FEV.mode = 'edit'; FEV.i = 0; FEV.sel = ['D269950']; FEV.brouillons = { D269950: b };
+  dessinerFactEditeur(); o.prop0 = document.querySelectorAll('.fePr').length;
+  document.getElementById('feEcOk').checked = true; document.querySelectorAll('.feSup')[1].click();
+  o.apresSup = feTot(b).ht; o.valide = !!b.ecartValide; o.prop1 = [...document.querySelectorAll('.fePr')].map((e) => e.textContent.replace(/\s/g, ' '));
+  window.__finTr = () => { document.querySelector('.fePr[data-a=aj]').click(); o.remis = feTot(b).ht;
+    const pu = document.querySelector('.feI[data-k=pu][data-i="0"]'); pu.value = '80'; pu.onchange(); o.prop2 = [...document.querySelectorAll('.fePr')].map((e) => e.dataset.a); document.querySelector('.fePr[data-a=pu]').click(); o.pu = b.lignes[0].pu;
+    b.lignes[1].nom = 'Autre'; b.mt = 4400; dessinerFactEditeur(); document.querySelector('.fePr[data-a=lib]').click(); o.lib = b.lignes[2].pu; o.focus = document.activeElement?.dataset?.i;
+    S.rows[TC] = sv.c; S.rows[1261171] = sv.d; S.rows[T_LBL] = sv.bl; S.rows[T_LARC] = sv.a; Object.assign(FEV, sv.v); return o; };
+  return o;
+});
+if (CAPTURES) await page.screenshot({ path: SORTIE + 'factures-transport.png' });
+Object.assign(tr, await page.evaluate(() => window.__finTr()));
+verif('Facture : transport du devis repris d’office (4 300 €), pas repris si déjà facturé', tr.ht === 4300 && tr.noms.join() === 'Reprise T (BL),Transport retour' && tr.deja === 1 && tr.prop0 === 0, JSON.stringify(tr));
+verif('… bandeau rouge : ajouter la ligne manquante, remettre le prix du devis, ligne libre du montant manquant ; validation à refaire si les écarts changent', tr.apresSup === 2700 && !tr.valide && tr.prop1.length === 1 && /Transport retour.*1 600,00 €/.test(tr.prop1[0]) && tr.remis === 4300 && tr.prop2.join().includes('pu') && tr.pu === 90 && tr.lib === 100 && tr.focus === '2', JSON.stringify(tr));
+
 // Fiche client : colonnes Facturé / Encaissé (17/12/2026)
 const fs1 = await page.evaluate(() => {
   const a = factSomme([{ ht: 100, ttc: 120, reste: 60 }, { ht: 50, ttc: 60, reste: 0 }, { ht: 20, ttc: 24, reste: 24 }]);
