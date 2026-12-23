@@ -3337,7 +3337,7 @@ function feLivreeTotale(c,bls){
   if(!lb.length)return txt(c.Statut)==='Livrée';
   const arcs=ids(c.ARC);let la=(S.rows[T_LARC]||[]).filter(l=>ids(l.ARC).some(i=>arcs.includes(i)));
   if(!la.length){const dv=ids(c.Devis);la=(S.rows[1261171]||[]).filter(l=>ids(l.Devis).some(i=>dv.includes(i)))}
-  if(la.length)return la.every(a=>{const liv=lb.filter(l=>(a.Rep!=null&&l.Rep!=null)?+l.Rep===+a.Rep:n(l.Description)===n(a.Description)).reduce((s,l)=>s+(+l['Quantité livrée']||0),0);return liv>=(+a['Quantité']||0)-1e-9});
+  if(la.length)return aLivrer(la).every(a=>{const liv=lb.filter(l=>(a.Rep!=null&&l.Rep!=null)?+l.Rep===+a.Rep:n(l.Description)===n(a.Description)).reduce((s,l)=>s+(+l['Quantité livrée']||0),0);return liv>=(+a['Quantité']||0)-1e-9});
   return lb.every(l=>(+l.Reste||0)<=0);
 }
 /* Affaires livrées non facturées */
@@ -6219,6 +6219,9 @@ async function pdfTaches(cde,TT){
   const nbP=doc.getNumberOfPages();for(let i=1;i<=nbP;i++){doc.setPage(i);doc.setFontSize(8);doc.setTextColor(120);doc.text(p(`${n} - édité le ${new Date().toLocaleDateString('fr-FR')} - page ${i}/${nbP}`),283,203,{align:'right'})}
   return doc.output('blob')}
 
+/* Transport, port, frais, emballage, remise : facturés mais jamais livrés, donc jamais sur un BL (règle de Matthias du 23/12/2026).
+   « Remise en état… » et « Port-… » sont de vraies prestations / pièces. Même règle dans l'éditeur (index.html). */
+const SANS_BL=/^(transport|frais|port|emballage|remise(?!\s+(?:en|à|a)\s)|livraison|delivery)\b(?!-)/i,aLivrer=L=>{const p=L.filter(l=>!SANS_BL.test(String(l.Description||'').trim()));return p.length?p:L};
 /* Numérotation des BL (règle de Matthias du 17/12/2026) : 1er BL complet → BL-<affaire> sans suffixe ;
    1er BL partiel → BL-<affaire>-01 (il y aura au moins un -02) ; BL suivants → -02, -03… (un BL sans suffixe compte
    comme le n° 1). Les BL déjà créés en -01 ne sont pas renommés. Même règle dans l'éditeur (index.html). */
@@ -6251,7 +6254,7 @@ async function fenetreBL(cde){
   const arc=ARC.find(a=>ids(a.Affaire).includes(cde.id))||ARC.find(a=>txt(a['N° ARC'])==='ARC-'+n);
   const dv=DV.find(d=>ids(d.Commande).includes(cde.id))||DV.find(d=>txt(d['N° devis'])===n);
   const ord=(a,b)=>(+a.Ordre||0)-(+b.Ordre||0)||a.id-b.id;
-  const src=arc?LARC.filter(l=>ids(l.ARC).includes(arc.id)):dv?LDV.filter(l=>ids(l.Devis).includes(dv.id)):[];
+  const src=aLivrer(arc?LARC.filter(l=>ids(l.ARC).includes(arc.id)):dv?LDV.filter(l=>ids(l.Devis).includes(dv.id)):[]);
   src.sort(ord);
   const prec=BL.filter(b=>blDe(txt(b['N° BL']),n)&&!/annul/i.test(txt(b.Statut)));
   const deja={};for(const b of prec)for(const l of LBL.filter(x=>ids(x.BL).includes(b.id)))deja[l.Description]=(deja[l.Description]||0)+(+l['Quantité livrée']||0);
