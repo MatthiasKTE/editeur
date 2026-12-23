@@ -3372,6 +3372,24 @@ function feManquantes(b){
     .map(r=>({rid:r.id,nom:String(r.Description||'').trim(),qte:+r['Quantité']||0,pu:+r['Prix unitaire HT']||0,arc:+r['Prix unitaire HT']||0}))
     .filter(l=>Math.abs(ec-l.qte*l.pu)<Math.abs(ec)-0.005);
 }
+/* Client qui exige la nomenclature douanière et le poids (règle du 23/12/2026) : « nomenclature douanière NNNNNNNNNN » dans les Notes
+   de sa fiche → les deux sont mis d'office sur la facture (et le BL, éditeur) ; sans eux ou avec de la TVA hors France, création refusée. */
+const codeDouane=c=>((String((c&&c.Notes)||'').match(/nomenclature\s+douani[èe]re\s*:?\s*(\d[\d .]{6,12}\d)/i)||[])[1]||'').replace(/\D/g,'');
+const FE_UE=/^(allemagne|germany|deutschland|autriche|austria|belgique|belgium|bulgarie|bulgaria|chypre|cyprus|croatie|croatia|danemark|denmark|espagne|spain|estonie|estonia|finlande|finland|grece|greece|hongrie|hungary|irlande|ireland|italie|italy|lettonie|latvia|lituanie|lithuania|luxembourg|malte|malta|pays[- ]bas|netherlands|pologne|poland|portugal|republique tcheque|tchequie|czechia|czech republic|roumanie|romania|slovaquie|slovakia|slovenie|slovenia|suede|sweden|de|at|be|bg|cy|hr|dk|es|ee|fi|gr|el|hu|ie|it|lv|lt|lu|mt|nl|pl|pt|cz|ro|sk|si|se)$/;
+function feMentions(x,cde,blTxt,tva){
+  const code=codeDouane(x.cli),kg=x.bls.length&&x.bls.every(b=>+b['Poids (kg)']>0)?x.bls.reduce((s,b)=>s+ +b['Poids (kg)'],0):0;
+  const pays=txt(x.cli?.Pays).normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase(),num=String(x.cli?.['N° TVA']||'').trim();
+  return[cde?`Votre commande N° ${cde}`:'',blTxt?`Notre BL N° ${blTxt}`:'',code?`Poids total : ${kg?kg.toLocaleString('fr-FR',{maximumFractionDigits:2,useGrouping:false}):'……'} kg`:'',code?`Nomenclature douanière : ${code}`:'',
+    !tva&&num&&FE_UE.test(pays)?`Exonération de TVA – livraison intracommunautaire (art. 262 ter I du CGI) – n° TVA client ${num}`:''].filter(Boolean).join('\n');
+}
+/* Mentions obligatoires manquantes : bloquent la création de la facture */
+function feBloc(b){
+  const out=[],m=String(b.mentions||'')+'\n'+String(b.cond||'');if(!b.douane)return out;
+  if(!/poids[^\n<]*?\d+([.,]\d+)?\s*kg/i.test(m))out.push('Poids total absent : le renseigner sur le BL ou dans le cadre des mentions.');
+  if(!m.replace(/[ .\u00a0]/g,'').includes(b.douane))out.push(`Nomenclature douanière ${b.douane} absente des mentions.`);
+  if(b.etranger&&+b.tva)out.push('Client hors de France : la facture doit être sans TVA.');
+  return out;
+}
 /* Brouillon de facture d'une affaire */
 function feBrouillon(x){
   const P=feParam().clients||{},cid=String(x.cli?.['ID Axonaut']||x.ctr?.cid||''),pa=P[cid]||{};
@@ -3396,7 +3414,7 @@ function feBrouillon(x){
   const cde=String(x.c['N° Cde Client']||x.bls.map(b=>b['N° commande client']).find(Boolean)||'').trim();
   const blTxt=x.bls.map(b=>`${b['N° BL']}${b.Date?' du '+dfr(b.Date):''}`).join(', ');
   const b0={aff:x.k,cmdId:x.c.id,client:txt(x.c.Client),company_id:cid?+cid:null,contract_id:x.ctr?.id||null,date,due:ech.d,regle:ech.regle,cond,tva,
-    cde,bl:blTxt,condSrc,totArc,aArc:la.length>0,viaArc,devis:ids(x.c.Devis).length?(x.c.Devis||[]).map(d=>d.value).join(', '):'',mentions:[cde?`Votre commande N° ${cde}`:'',blTxt?`Notre BL N° ${blTxt}`:''].filter(Boolean).join('\n'),lignes,mt:x.mt,fa:x.fa,
+    cde,bl:blTxt,condSrc,totArc,aArc:la.length>0,viaArc,devis:ids(x.c.Devis).length?(x.c.Devis||[]).map(d=>d.value).join(', '):'',mentions:feMentions(x,cde,blTxt,tva),douane:codeDouane(x.cli),etranger:!!pays&&!/france/i.test(pays),lignes,mt:x.mt,fa:x.fa,
     adresse:[x.cli?.['Raison sociale (Axonaut)']||x.cli?.Entreprise||txt(x.c.Client),x.cli?.Adresse,[x.cli?.['Code postal'],x.cli?.Ville].filter(Boolean).join(' '),pays&&!/france/i.test(pays)?pays:''].filter(Boolean)};
   // 23/12/2026 (D265130) : transport, frais, remise… ne sont jamais sur un BL → repris de l'ARC / du devis
   if(lb.length)for(let m;(m=feManquantes(b0).find(l=>AFF_FRAIS.test(l.nom)));)b0.lignes.push(m);
@@ -3461,7 +3479,7 @@ function dessinerFactEditeur(){
     ...manq.map(l=>`<button class="btn fePr" data-a="aj" data-i="${l.rid}">+ Ajouter « ${esc(l.nom)} » : ${eur(l.qte*l.pu)}</button>`),
     ...b.lignes.map((l,i)=>l.arc!=null&&Math.abs((+l.pu||0)-l.arc)>0.005?`<button class="btn fePr" data-a="pu" data-i="${i}">Remettre le prix ${b.viaArc===false?'du devis':"de l'ARC"} : ${eur(l.arc)} – ${esc(l.nom)}</button>`:'').filter(Boolean),
     ...(!manq.length&&dif>1?[`<button class="btn fePr" data-a="lib" data-i="0">+ Ajouter une ligne de ${eur(dif)} (désignation à saisir)</button>`]:[])];
-  const avert=[!b.company_id?'Client sans ID Axonaut : impossible de créer la facture.':'',!b.contract_id?'Commande Axonaut introuvable : la facture ne sera pas rattachée à la commande.':'',b.fa?`Déjà facturé sur l'affaire : ${finE(b.fa)} HT.`:'',b.lignes.some(l=>!+l.pu)?'Une ou plusieurs lignes sans prix.':''].filter(Boolean);
+  const avert=[!b.company_id?'Client sans ID Axonaut : impossible de créer la facture.':'',!b.contract_id?'Commande Axonaut introuvable : la facture ne sera pas rattachée à la commande.':'',b.fa?`Déjà facturé sur l'affaire : ${finE(b.fa)} HT.`:'',b.lignes.some(l=>!+l.pu)?'Une ou plusieurs lignes sans prix.':'',...feBloc(b)].filter(Boolean);
   const h=`<style>
    .feP{background:#fff;max-width:794px;margin:0 auto;padding:34px 40px;font-size:11.5px;line-height:1.35;color:#222;box-shadow:0 1px 6px rgba(0,0,0,.12)}
    .feP h2{font-size:20px;margin:0}.feP table{width:100%;border-collapse:collapse}.feP .lg th{background:#F2F4F7;font-weight:600;text-align:left;padding:5px 6px;font-size:11px}
@@ -3479,7 +3497,7 @@ function dessinerFactEditeur(){
     <td style="vertical-align:top;text-align:right"><h2>FACTURE</h2><div class="mut">N° attribué par Axonaut à la création</div>
      <div style="margin-top:6px">Date : <input type="date" id="feDate" value="${b.date}"></div><div>Échéance : <input type="date" id="feDue" value="${b.due}"> <span class="mut ecran">(${esc(b.regle)})</span></div></td></tr></table>
    <table style="margin:16px 0 10px"><tr><td style="width:50%"></td><td style="border:1px solid #DDD;border-radius:4px;padding:8px 10px">${b.adresse.map(esc).join('<br>')}</td></tr></table>
-   <div style="margin-bottom:8px"><textarea id="feMent" rows="2" style="width:100%;font-weight:600">${esc(b.mentions)}</textarea></div>
+   <div style="margin-bottom:8px"><textarea id="feMent" rows="${Math.max(2,String(b.mentions).split('\n').length+(b.douane?1:0))}" style="width:100%;font-weight:600">${esc(b.mentions)}</textarea></div>
    <table class="lg"><thead><tr><th>Désignation</th><th class="n" style="width:70px">Qté</th><th class="n" style="width:100px">PU HT</th><th class="n" style="width:100px">Montant HT</th><th class="ecran" style="width:30px"></th></tr></thead>
     <tbody>${b.lignes.map(ligne).join('')}</tbody></table>
    <div class="ecran" style="margin:6px 0"><button class="btn" id="feAj">+ Ligne</button></div>
@@ -3499,6 +3517,7 @@ function dessinerFactEditeur(){
   document.querySelectorAll('.fePr').forEach(e=>e.onclick=()=>{lire();const i=+e.dataset.i,a=e.dataset.a;
     if(a==='aj'){const l=manq.find(x=>x.rid===i);if(l)b.lignes.push({...l})}else if(a==='pu')b.lignes[i].pu=b.lignes[i].arc;else b.lignes.push({nom:'',qte:1,pu:dif});
     dessinerFactEditeur();if(a==='lib')document.querySelector(`.feI[data-k=nom][data-i="${b.lignes.length-1}"]`)?.focus()});
+  $('feMent').onchange=()=>{if(b.douane){lire();dessinerFactEditeur()}};
   $('feAj').onclick=()=>{lire();b.lignes.push({nom:'',qte:1,pu:0});dessinerFactEditeur()};
   $('feRet').onclick=()=>{lire();FEV.mode='';dessinerFactEdit()};
   $('fePrec').onclick=()=>{lire();FEV.i--;dessinerFactEditeur()};
@@ -3506,6 +3525,7 @@ function dessinerFactEditeur(){
   $('feVal').onclick=async()=>{lire();
     if(!b.company_id)return toast('Client sans ID Axonaut : compléter la fiche client',true);
     if(!b.lignes.length||b.lignes.some(l=>!l.nom||!+l.qte))return toast('Lignes incomplètes',true);
+    const bl=feBloc(b);if(bl.length)return toast(bl.join(' '),true);
     const ec2=feEcarts(b);if(ec2.length&&!b.ecartValide)return toast('Écart de prix avec l\'ARC / la commande : cochez « Je valide ces écarts » après vérification',true);
     b.ecarts=ec2;
     const T2=feTot(b);if(!confirm(`Valider la facture ${b.aff} – ${b.client} : ${eur(T2.ht)} HT (${eur(T2.ttc)} TTC), échéance ${dfr(b.due)} ?\nElle sera créée dans Axonaut (numéro définitif).`))return;
@@ -3522,6 +3542,7 @@ async function fePasserelle(chemin,opt={}){
 }
 async function feCreer(k,btn){
   const q=feFile()[k];if(!q)return;const t=q.total||{};
+  {const bl=feBloc(q.brouillon||{});if(bl.length)return toast(bl.join(' '),true)}
   if(!confirm(`Créer dans Axonaut la facture ${k} – ${q.brouillon?.client||''} : ${eur(t.ht)} HT (${eur(t.ttc)} TTC), échéance ${dfr(q.brouillon?.due)} ?\nLe numéro est attribué par Axonaut et devient définitif (correction ensuite par avoir).`))return;
   btn.disabled=true;btn.textContent='Création…';
   try{const v=await fePasserelle('/axonaut/facture/',{method:'POST',body:JSON.stringify({cle:'FACT-'+k})});await charger(T_STATS,true);

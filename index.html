@@ -221,6 +221,7 @@ input.ed.num{text-align:right}
       <b>Colisage :</b><br>
       <span>Nombre de colis : <input class="ed num" id="fColis" data-f="Colis" data-t="num" data-vide="……" type="number" style="width:14mm;text-align:left"><br></span>
       <span>Poids total : <input class="ed num" id="fPoids" data-f="Poids (kg)" data-t="num" data-vide="……" type="number" step="0.1" style="width:16mm;text-align:left"> kg<br></span>
+      <span id="lDouane" style="display:none"></span>
       <span class="opt">Transporteur : <input class="ed" id="fTransp" data-f="Transporteur" style="width:50mm"><br></span>
       <span class="opt">N° de suivi : <input class="ed" id="fSuivi" data-f="N° de suivi" style="width:50mm"><br></span>
       <div class="opt"><br><b>Observations :</b><textarea class="ed" id="fObsBL" data-f="Observations" rows="1"></textarea></div>
@@ -396,9 +397,12 @@ function tvaDoc(c){const sans=t=>String(t||'').normalize('NFD').replace(/[̀-ͯ]
   if(PAYS_UE.includes(pays)){if(!num)return{taux:0.2,lib:'TVA 20,00%',mention:'',alerte:'Client UE sans n° TVA intracommunautaire : TVA 20 % appliquée. Renseignez « N° TVA » dans la fiche client pour l’exonération.'};
     return{taux:0,lib:'TVA 0,00%',mention:'Exonération de TVA – livraison intracommunautaire (art. 262 ter I du CGI) – n° TVA client '+num,alerte:''}}
   return{taux:0,lib:'TVA 0,00%',mention:'Exonération de TVA – exportation (art. 262 I du CGI)',alerte:''}}
+/* Nomenclature douanière du client, lue dans les Notes de sa fiche : imprimée sur le BL avec le poids (23/12/2026). Même fonction dans akteev.html. */
+const codeDouane=c=>((String((c&&c.Notes)||'').match(/nomenclature\s+douani[èe]re\s*:?\s*(\d[\d .]{6,12}\d)/i)||[])[1]||'').replace(/\D/g,'');
 function majClient(){
   const c=clients.find(x=>x.id==$('fClient').value);
   $('cliAdr').innerHTML=c?[c['Raison sociale (Axonaut)']&&c['Raison sociale (Axonaut)']!==c.Entreprise?c['Raison sociale (Axonaut)']:'',...(c.Adresse||'').split(', '),`${c['Code postal']||''} ${c.Ville||''}`,c.Pays&&c.Pays!=='France'?c.Pays:''].filter(x=>x&&x.trim()).join('<br>'):'';
+  {const cd=codeDouane(c);$('lDouane').textContent=cd?'Nomenclature douanière : '+cd:'';$('lDouane').style.display=cd?'block':'none'}
   if(TYPE==='bl')majAdrBL();else if(typeof totaux==='function')totaux();
 }
 function majAdrBL(){const autre=$('fAdrLivBL').value.trim();$('cliAdr').style.display=autre?'none':'';$('fClient').classList.toggle('masque-print',!!autre)}
@@ -543,6 +547,7 @@ async function enregistrer(){
 async function valider(){
   if(D().prix&&lignes.some(l=>l['Prix unitaire HT']===''||l['Prix unitaire HT']==null)){msg('Une ligne n\'a pas de prix : impossible de valider.','err');return}
   if(!lignes.length){msg('Aucune ligne : impossible de valider.','err');return}
+  if(TYPE==='bl'&&!(+val('fPoids')>0)&&codeDouane(clients.find(x=>x.id==$('fClient').value))){msg('Ce client exige le poids sur le BL et la facture : renseignez « Poids total » avant de valider.','err');return}
   if(sale)await enregistrer();
   cur=await ligne1(D().table,cur.id);
   let v=+cur.Version||1;const deja=!!cur['Validé le'];let modif=modifie(),force=false;
@@ -1097,6 +1102,7 @@ async function construirePDF(){
     blocs.push(['Nous vous remercions de votre commande. Merci de nous signaler tout écart avec votre commande sous 48 heures.',false]);
   }else{
     blocs.push(['Colisage :',true],['Nombre de colis : '+(val('fColis')!==''?nb(val('fColis')):'……'),false],['Poids total : '+(val('fPoids')!==''?nb(val('fPoids')):'……')+' kg',false]);
+    {const cd=codeDouane(cli);if(cd)blocs.push(['Nomenclature douanière : '+cd,false])}
     if(val('fTransp').trim())blocs.push(['Transporteur : '+val('fTransp').trim(),false]);
     if(val('fSuivi').trim())blocs.push(['N° de suivi : '+val('fSuivi').trim(),false]);
     if(val('fObsBL').trim())blocs.push(['',false],['Observations :',true],[val('fObsBL').trim(),false]);
