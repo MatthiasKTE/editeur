@@ -309,6 +309,19 @@ Object.assign(tr, await page.evaluate(() => window.__finTr()));
 verif('Facture : transport du devis repris d’office (4 300 €), pas repris si déjà facturé', tr.ht === 4300 && tr.noms.join() === 'Reprise T (BL),Transport retour' && tr.deja === 1 && tr.prop0 === 0, JSON.stringify(tr));
 verif('… bandeau rouge : ajouter la ligne manquante, remettre le prix du devis, ligne libre du montant manquant ; validation à refaire si les écarts changent', tr.apresSup === 2700 && !tr.valide && tr.prop1.length === 1 && /Transport retour.*1 600,00 €/.test(tr.prop1[0]) && tr.remis === 4300 && tr.prop2.join().includes('pu') && tr.pu === 90 && tr.lib === 100 && tr.focus === '2', JSON.stringify(tr));
 
+// Transport / frais : facturés, jamais livrés → hors BL, et n'empêchent pas d'entrer dans « Factures à éditer » (règle du 23/12/2026)
+const sb = await page.evaluate(() => {
+  const D = (d) => ({ Description: d }), lien = (id) => [{ id, value: 'x' }], sv = [S.rows[1261171], S.rows[T_LARC], S.rows[T_LBL]];
+  const garde = aLivrer(['Pièce', 'Transport retour', 'Frais de port', 'Remise 5 %', 'Porte-poinçon', 'Port-outil', 'Remise en état du moule'].map(D)).map((l) => l.Description).join();
+  S.rows[T_LARC] = []; S.rows[1261171] = [{ id: 1, Devis: lien(9960), Rep: '1', Description: 'Pièce', 'Quantité': '30' }, { id: 2, Devis: lien(9960), Description: 'Transport', 'Quantité': '1' }];
+  const liv = (q) => { S.rows[T_LBL] = [{ id: 1, BL: lien(9960), Rep: '1', Description: 'Pièce', 'Quantité livrée': String(q) }]; return feLivreeTotale({ ARC: [], Devis: lien(9960) }, [{ id: 9960 }]); };
+  const r = { garde, tout: liv(30), partiel: liv(20), seul: aLivrer([D('Transport')]).length };
+  [S.rows[1261171], S.rows[T_LARC], S.rows[T_LBL]] = sv; return r;
+});
+verif('Transport / frais : pas repris sur un BL (« Porte-… », « Port-… », « Remise en état » gardés)', sb.garde === 'Pièce,Porte-poinçon,Port-outil,Remise en état du moule' && sb.seul === 1, JSON.stringify(sb));
+verif('… affaire avec transport : 100 % livrée dès que les pièces le sont, pas avant', sb.tout === true && sb.partiel === false, JSON.stringify(sb));
+verif('… même règle dans l’éditeur', !editeur || (editeur.includes('ls=aLivrer(') && editeur.match(/const SANS_BL=.*/)[0] === source.match(/const SANS_BL=.*/)[0]));
+
 // Fiche client : colonnes Facturé / Encaissé (17/12/2026)
 const fs1 = await page.evaluate(() => {
   const a = factSomme([{ ht: 100, ttc: 120, reste: 60 }, { ht: 50, ttc: 60, reste: 0 }, { ht: 20, ttc: 24, reste: 24 }]);
