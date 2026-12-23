@@ -3358,6 +3358,20 @@ function feListe(){
   }
   return out.sort((a,b)=>(a.livr||'')<(b.livr||'')?-1:1);
 }
+/* Lignes de référence d'une commande : ARC, à défaut devis (23/12/2026) */
+function feLignesRef(c){
+  const tri=L=>L.sort((a,b)=>(+a.Ordre||0)-(+b.Ordre||0)),ar=ids(c?.ARC),dv=ids(c?.Devis);
+  const la=tri((S.rows[T_LARC]||[]).filter(l=>ids(l.ARC).some(i=>ar.includes(i))));
+  return la.length?la:tri((S.rows[1261171]||[]).filter(l=>ids(l.Devis).some(i=>dv.includes(i))));
+}
+/* Lignes de l'ARC / du devis absentes de la facture et qui rapprochent son total du reste à facturer (ex. transport, jamais sur le BL) */
+function feManquantes(b){
+  const n=s=>String(s||'').trim().toLowerCase(),c=(S.rows[MODS.commandes.t]||[]).find(x=>x.id===b.cmdId),ec=b.mt-b.fa-feTot(b).ht;
+  if(!c||!b.mt||Math.abs(ec)<=1)return[];
+  return feLignesRef(c).filter(r=>!b.lignes.some(l=>l.rid!=null?l.rid===r.id:n(l.nom)===n(r.Description)))
+    .map(r=>({rid:r.id,nom:String(r.Description||'').trim(),qte:+r['Quantité']||0,pu:+r['Prix unitaire HT']||0,arc:+r['Prix unitaire HT']||0}))
+    .filter(l=>Math.abs(ec-l.qte*l.pu)<Math.abs(ec)-0.005);
+}
 /* Brouillon de facture d'une affaire */
 function feBrouillon(x){
   const P=feParam().clients||{},cid=String(x.cli?.['ID Axonaut']||x.ctr?.cid||''),pa=P[cid]||{};
@@ -3367,10 +3381,10 @@ function feBrouillon(x){
   const viaArc=la.length>0;
   if(!viaArc)la=(S.rows[1261171]||[]).filter(l=>ids(l.Devis).some(i=>ids(x.c.Devis).includes(i))).sort((a,b)=>(+a.Ordre||0)-(+b.Ordre||0));
   const lb=(S.rows[T_LBL]||[]).filter(l=>ids(l.BL).some(i=>x.bls.some(b=>b.id===i))).sort((a,b)=>(+a.Ordre||0)-(+b.Ordre||0));
-  const prix=l=>{const n=s=>String(s||'').trim().toLowerCase();const a=la.find(y=>l.Rep!=null&&y.Rep!=null&&+y.Rep===+l.Rep)||la.find(y=>n(y.Description)===n(l.Description))||la.find(y=>(+y.Ordre||0)===(+l.Ordre||0));return a?+a['Prix unitaire HT']||0:0};
+  const prix=l=>{const n=s=>String(s||'').trim().toLowerCase();const a=la.find(y=>l.Rep!=null&&y.Rep!=null&&+y.Rep===+l.Rep)||la.find(y=>n(y.Description)===n(l.Description))||la.find(y=>(+y.Ordre||0)===(+l.Ordre||0));return{p:a?+a['Prix unitaire HT']||0:0,rid:a?a.id:null}};
   let lignes;
-  if(lb.length)lignes=lb.filter(l=>(+l['Quantité livrée']||0)>0).map(l=>{const p=prix(l);return{nom:String(l.Description||'').trim(),qte:+l['Quantité livrée']||0,pu:p,arc:la.length&&p?p:null}});
-  else if(la.length)lignes=la.map(l=>({nom:String(l.Description||'').trim(),qte:+l['Quantité']||0,pu:+l['Prix unitaire HT']||0,arc:+l['Prix unitaire HT']||0}));
+  if(lb.length)lignes=lb.filter(l=>(+l['Quantité livrée']||0)>0).map(l=>{const {p,rid}=prix(l);return{rid,nom:String(l.Description||'').trim(),qte:+l['Quantité livrée']||0,pu:p,arc:la.length&&p?p:null}});
+  else if(la.length)lignes=la.map(l=>({rid:l.id,nom:String(l.Description||'').trim(),qte:+l['Quantité']||0,pu:+l['Prix unitaire HT']||0,arc:+l['Prix unitaire HT']||0}));
   else lignes=[{nom:`${x.k} – ${txt(x.c.Objet)||'Prestation'}`,qte:1,pu:x.reste,arc:null}];
   const totArc=la.reduce((s,l)=>s+(+l['Quantité']||0)*(+l['Prix unitaire HT']||0),0);
   const pays=txt(x.cli?.Pays),tva=!pays||/france/i.test(pays)?20:0;
@@ -3381,9 +3395,12 @@ function feBrouillon(x){
   const ech=feEcheance(date,cond);
   const cde=String(x.c['N° Cde Client']||x.bls.map(b=>b['N° commande client']).find(Boolean)||'').trim();
   const blTxt=x.bls.map(b=>`${b['N° BL']}${b.Date?' du '+dfr(b.Date):''}`).join(', ');
-  return{aff:x.k,cmdId:x.c.id,client:txt(x.c.Client),company_id:cid?+cid:null,contract_id:x.ctr?.id||null,date,due:ech.d,regle:ech.regle,cond,tva,
+  const b0={aff:x.k,cmdId:x.c.id,client:txt(x.c.Client),company_id:cid?+cid:null,contract_id:x.ctr?.id||null,date,due:ech.d,regle:ech.regle,cond,tva,
     cde,bl:blTxt,condSrc,totArc,aArc:la.length>0,viaArc,devis:ids(x.c.Devis).length?(x.c.Devis||[]).map(d=>d.value).join(', '):'',mentions:[cde?`Votre commande N° ${cde}`:'',blTxt?`Notre BL N° ${blTxt}`:''].filter(Boolean).join('\n'),lignes,mt:x.mt,fa:x.fa,
     adresse:[x.cli?.['Raison sociale (Axonaut)']||x.cli?.Entreprise||txt(x.c.Client),x.cli?.Adresse,[x.cli?.['Code postal'],x.cli?.Ville].filter(Boolean).join(' '),pays&&!/france/i.test(pays)?pays:''].filter(Boolean)};
+  // 23/12/2026 (D265130) : transport, frais, remise… ne sont jamais sur un BL → repris de l'ARC / du devis
+  if(lb.length)for(let m;(m=feManquantes(b0).find(l=>AFF_FRAIS.test(l.nom)));)b0.lignes.push(m);
+  return b0;
 }
 const feTot=b=>{const ht=b.lignes.reduce((s,l)=>s+(+l.qte||0)*(+l.pu||0),0);return{ht,tva:ht*b.tva/100,ttc:ht*(1+b.tva/100)}};
 /* Écarts entre la facture, l'ARC (prix unitaires) et la commande (montant) : à valider explicitement */
@@ -3393,7 +3410,7 @@ function feEcarts(b){
   if(b.viaArc===false)out.push(b.aArc?`Pas d'ARC : prix repris du devis ${b.devis||''}.`:'Ni ARC ni lignes de devis : prix non contrôlés.');
   b.lignes.forEach(l=>{if(l.arc==null&&b.aArc)out.push(`« ${l.nom||'ligne'} » : prix introuvable ${ref}.`);else if(l.arc!=null&&Math.abs((+l.pu||0)-l.arc)>0.005)out.push(`« ${l.nom} » : PU facturé ${eur(l.pu)} ≠ PU ${ref} ${eur(l.arc)}.`)});
   if(b.aArc&&b.mt&&Math.abs(b.totArc-b.mt)>1)out.push(`Total ${ref} ${eur(b.totArc)} ≠ montant de la commande ${eur(b.mt)}.`);
-  if(b.mt&&Math.abs(T.ht-(b.mt-b.fa))>1)out.push(`Total facturé ${eur(T.ht)} ≠ reste à facturer de la commande ${eur(b.mt-b.fa)}${T.ht<b.mt-b.fa?' (livraison partielle ?)':''}.`);
+  if(b.mt&&Math.abs(T.ht-(b.mt-b.fa))>1)out.push(`Total facturé ${eur(T.ht)} ≠ reste à facturer de la commande ${eur(b.mt-b.fa)}${T.ht<b.mt-b.fa?(feManquantes(b).length?' : ligne(s) de la commande absente(s) de la facture':' (livraison partielle ?)'):''}.`);
   return out;
 }
 /* Corps POST /api/v2/invoices pour Axonaut */
@@ -3438,7 +3455,12 @@ function dessinerFactEditeur(){
   const k=FEV.sel[FEV.i],b=FEV.brouillons[k];if(!b){FEV.mode='';return dessinerFactEdit()}
   const T=feTot(b),n=FEV.sel.length;
   const ligne=(l,i)=>`<tr><td><input class="feI" data-i="${i}" data-k="nom" value="${esc(l.nom)}" style="width:100%"></td><td class="n"><input class="feI n" data-i="${i}" data-k="qte" value="${l.qte}" style="width:60px;text-align:right"></td><td class="n"><input class="feI n" data-i="${i}" data-k="pu" value="${l.pu}" style="width:90px;text-align:right"></td><td class="n">${eur((+l.qte||0)*(+l.pu||0))}</td><td class="ecran"><button class="btn feSup" data-i="${i}" title="Supprimer la ligne">✕</button></td></tr>`;
-  const ec=feEcarts(b);
+  const ec=feEcarts(b),sig=ec.join('|');if(b.ecSig!=null&&b.ecSig!==sig)b.ecartValide=false;b.ecSig=sig; // écarts différents : validation à refaire
+  // Corrections proposées dans le bandeau rouge (23/12/2026)
+  const manq=feManquantes(b),dif=b.mt?+(b.mt-b.fa-T.ht).toFixed(2):0,prop=[
+    ...manq.map(l=>`<button class="btn fePr" data-a="aj" data-i="${l.rid}">+ Ajouter « ${esc(l.nom)} » : ${eur(l.qte*l.pu)}</button>`),
+    ...b.lignes.map((l,i)=>l.arc!=null&&Math.abs((+l.pu||0)-l.arc)>0.005?`<button class="btn fePr" data-a="pu" data-i="${i}">Remettre le prix ${b.viaArc===false?'du devis':"de l'ARC"} : ${eur(l.arc)} – ${esc(l.nom)}</button>`:'').filter(Boolean),
+    ...(!manq.length&&dif>1?[`<button class="btn fePr" data-a="lib" data-i="0">+ Ajouter une ligne de ${eur(dif)} (désignation à saisir)</button>`]:[])];
   const avert=[!b.company_id?'Client sans ID Axonaut : impossible de créer la facture.':'',!b.contract_id?'Commande Axonaut introuvable : la facture ne sera pas rattachée à la commande.':'',b.fa?`Déjà facturé sur l'affaire : ${finE(b.fa)} HT.`:'',b.lignes.some(l=>!+l.pu)?'Une ou plusieurs lignes sans prix.':''].filter(Boolean);
   const h=`<style>
    .feP{background:#fff;max-width:794px;margin:0 auto;padding:34px 40px;font-size:11.5px;line-height:1.35;color:#222;box-shadow:0 1px 6px rgba(0,0,0,.12)}
@@ -3450,7 +3472,7 @@ function dessinerFactEditeur(){
   <div class="entete ecran"><h1>Édition des factures</h1><span class="sous">Facture ${FEV.i+1} / ${n} · ${esc(b.aff)} · ${esc(b.client)}</span>
    <div class="act"><button class="btn" id="feRet">← Liste</button><button class="btn" id="fePrec" ${FEV.i?'':'disabled'}>Précédente</button><button class="btn" id="feIgn">Ignorer</button><button class="btn p" id="feVal">${ico('arc')}Créer dans Axonaut${FEV.i<n-1?' et suivante →':''}</button></div></div>
   ${avert.length?`<div class="ecran" style="max-width:794px;margin:0 auto 10px;background:#FFF7ED;border:1px solid #FED7AA;border-radius:8px;padding:8px 12px;font-size:12.5px;color:#9A3412">${avert.map(esc).join('<br>')}</div>`:''}
-  ${ec.length?`<div class="ecran" style="max-width:794px;margin:0 auto 10px;background:#FEF2F2;border:1px solid #FCA5A5;border-radius:8px;padding:8px 12px;font-size:12.5px;color:#991B1B"><b>Prix à valider (ARC / commande)</b><br>${ec.map(esc).join('<br>')}<label style="display:block;margin-top:6px;font-weight:600"><input type="checkbox" id="feEcOk" ${b.ecartValide?'checked':''}> Je valide ces écarts</label></div>`:''}
+  ${ec.length?`<div class="ecran" style="max-width:794px;margin:0 auto 10px;background:#FEF2F2;border:1px solid #FCA5A5;border-radius:8px;padding:8px 12px;font-size:12.5px;color:#991B1B"><b>Prix à valider (ARC / commande)</b><br>${ec.map(esc).join('<br>')}<div style="margin-top:8px;color:var(--txt)"><b>Corriger la facture</b>${prop.length?`<div style="display:flex;flex-wrap:wrap;gap:6px;margin:5px 0">${prop.join('')}</div>`:' : '}Désignation, quantité et prix se modifient aussi directement dans les lignes ci-dessous.</div><label style="display:block;margin-top:8px;font-weight:600"><input type="checkbox" id="feEcOk" ${b.ecartValide?'checked':''}> Je valide ces écarts</label></div>`:''}
   <div class="ecran" style="max-width:794px;margin:0 auto 6px;font-size:12px;color:var(--mut)">Conditions de paiement : ${esc(b.condSrc||'')}</div>
   <div class="feP">
    <table><tr><td style="vertical-align:top"><b style="font-size:15px">SARL KTE</b><br>6 rue de la Gâtine – Parc du Cormier<br>49300 CHOLET<br>02 41 62 27 71 · compta@kte-fr.com</td>
@@ -3474,6 +3496,9 @@ function dessinerFactEditeur(){
   $('feCond').onchange=()=>{lire();const r=feEcheance(b.date,b.cond);b.due=r.d;b.regle=r.regle;dessinerFactEditeur()};
   document.querySelectorAll('.feSup').forEach(e=>e.onclick=()=>{lire();b.lignes.splice(+e.dataset.i,1);dessinerFactEditeur()});
   $('feMem').onclick=async()=>{lire();if(!b.company_id)return toast('Client sans ID Axonaut',true);const txtc=$('feCond').value.trim();if(!confirm(`Mémoriser pour ${b.client} les conditions :\n${txtc}\n(prioritaires sur l'ARC pour les prochaines factures)`))return;const P=feParam();P.regles=P.regles||{};P.regles[b.company_id]={nom:b.client,conditions:txtc,le:new Date().toISOString(),par:'Akteev'};await finEcrire('FACT-PARAM',P);b.condSrc='règle enregistrée pour ce client';toast('Conditions mémorisées pour '+b.client);dessinerFactEditeur()};
+  document.querySelectorAll('.fePr').forEach(e=>e.onclick=()=>{lire();const i=+e.dataset.i,a=e.dataset.a;
+    if(a==='aj'){const l=manq.find(x=>x.rid===i);if(l)b.lignes.push({...l})}else if(a==='pu')b.lignes[i].pu=b.lignes[i].arc;else b.lignes.push({nom:'',qte:1,pu:dif});
+    dessinerFactEditeur();if(a==='lib')document.querySelector(`.feI[data-k=nom][data-i="${b.lignes.length-1}"]`)?.focus()});
   $('feAj').onclick=()=>{lire();b.lignes.push({nom:'',qte:1,pu:0});dessinerFactEditeur()};
   $('feRet').onclick=()=>{lire();FEV.mode='';dessinerFactEdit()};
   $('fePrec').onclick=()=>{lire();FEV.i--;dessinerFactEditeur()};
