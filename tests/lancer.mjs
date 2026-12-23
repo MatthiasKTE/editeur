@@ -309,6 +309,22 @@ Object.assign(tr, await page.evaluate(() => window.__finTr()));
 verif('Facture : transport du devis repris d’office (4 300 €), pas repris si déjà facturé', tr.ht === 4300 && tr.noms.join() === 'Reprise T (BL),Transport retour' && tr.deja === 1 && tr.prop0 === 0, JSON.stringify(tr));
 verif('… bandeau rouge : ajouter la ligne manquante, remettre le prix du devis, ligne libre du montant manquant ; validation à refaire si les écarts changent', tr.apresSup === 2700 && !tr.valide && tr.prop1.length === 1 && /Transport retour.*1 600,00 €/.test(tr.prop1[0]) && tr.remis === 4300 && tr.prop2.join().includes('pu') && tr.pu === 90 && tr.lib === 100 && tr.focus === '2', JSON.stringify(tr));
 
+// Nomenclature douanière + poids + facture sans TVA pour un client étranger qui les exige (23/12/2026)
+const dn = await page.evaluate(() => {
+  const cli = { id: 9970, Entreprise: 'Client UE', Pays: 'Belgium', 'N° TVA': 'BE0000000000', Notes: 'BL et factures : poids total de la marchandise + nomenclature douanière 1234567890.', 'ID Axonaut': '1' };
+  const sv = [S.rows[1261171], S.rows[T_LARC], S.rows[T_LBL], { ...FEV }]; S.rows[1261171] = []; S.rows[T_LARC] = []; S.rows[T_LBL] = [];
+  const x = (cl, kg) => ({ k: 'D269970', c: { id: 9970, ARC: [], Devis: [], 'N° Cde Client': 'C1' }, cli: cl, bls: kg.map((p, i) => ({ id: 9970 + i, 'N° BL': 'BL-' + i, 'Poids (kg)': p })), mt: 100, fa: 0, reste: 100 });
+  const a = feBrouillon(x(cli, ['140.0', '2.5'])), v = feBrouillon(x(cli, [null])), f = feBrouillon(x({ id: 2, Pays: 'France', Notes: '' }, ['5'])), t = feTot(a);
+  const o = { m: a.mentions, tva: a.tva, ttc: t.ttc, ok: feBloc(a), vide: feBloc(v), tva20: feBloc({ ...a, tva: 20 }), sans: feBloc({ ...a, mentions: 'Votre commande' }), f: f.mentions, ftva: f.tva, fb: feBloc(f), pl: fePayload(a) };
+  FEV.mode = 'edit'; FEV.i = 0; FEV.sel = ['D269970']; FEV.brouillons = { D269970: v }; dessinerFactEditeur(); o.alerte = /Poids total absent/.test(document.getElementById('main').textContent);
+  const z = document.getElementById('feMent'); z.value = z.value.replace('……', '12'); z.onchange(); o.corrige = feBloc(v).length === 0 && !/Poids total absent/.test(document.getElementById('main').textContent);
+  [S.rows[1261171], S.rows[T_LARC], S.rows[T_LBL]] = sv; Object.assign(FEV, sv[3]); return o;
+});
+verif('Facture client étranger : poids total des BL, nomenclature douanière, exonération, 0 % de TVA', /Poids total : 142,5 kg\nNomenclature douanière : 1234567890\nExonération de TVA .* BE0000000000$/.test(dn.m) && dn.tva === 0 && dn.ttc === 100 && !dn.ok.length && dn.pl.products[0].tax_rate === 0 && dn.pl.mandatory_mentions.includes('1234567890'), JSON.stringify(dn));
+verif('… création refusée sans poids, sans nomenclature ou avec TVA ; alerte levée après correction', dn.vide.length === 1 && dn.tva20.length === 1 && dn.sans.length === 2 && dn.alerte && dn.corrige, JSON.stringify(dn));
+verif('… client français inchangé (20 %, ni poids ni nomenclature)', dn.f === 'Votre commande N° C1\nNotre BL N° BL-0' && dn.ftva === 20 && !dn.fb.length, JSON.stringify(dn));
+verif('… même lecture de la nomenclature dans l’éditeur (BL)', !editeur || (editeur.match(/const codeDouane=.*/) || [])[0] === (source.match(/const codeDouane=.*/) || [1])[0]);
+
 // Transport / frais : facturés, jamais livrés → hors BL, et n'empêchent pas d'entrer dans « Factures à éditer » (règle du 23/12/2026)
 const sb = await page.evaluate(() => {
   const D = (d) => ({ Description: d }), lien = (id) => [{ id, value: 'x' }], sv = [S.rows[1261171], S.rows[T_LARC], S.rows[T_LBL]];
