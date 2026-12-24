@@ -416,6 +416,33 @@ verif('… filtres règlement : en attente (2), échéance dépassée (1)', fk.a
 verif('… icône PDF en bout de ligne : lien Axonaut (JSON mensuel ou ligne FACT-PDF), grisée sinon', JSON.stringify(fk.tout.pdf) === '["off","https://axonaut.com/public/invoice/pdf/t10","https://axonaut.com/public/invoice/pdf/t9"]', JSON.stringify(fk.tout.pdf));
 verif('… filtres client et n° de facture', JSON.stringify(fk.cli) === '["F2026-T10"]' && JSON.stringify(fk.num) === '["F2026-T9"]', JSON.stringify(fk));
 
+// Fiche de mise en conformité (24/12/2026) : ouverte d'office à la création d'une NC, date d'expédition obligatoire
+{
+  const nouvelleNC = async (decision) => {
+    await aller('#/nc/nouveau');
+    await page.evaluate(async (dec) => {
+      const op = (n, re) => sch(MODS.nc.t).par[n].select_options.find((x) => re.test(x.value));
+      Object.assign(SALE.draft, { Affaire: [{ id: 3, value: 'D26T003' }], Origine: op('Origine', /Interne/), Secteur: op('Secteur', /Tournage/), 'Repère / pièce': 'Rep. 6', 'Quantité': '2',
+        Description: 'Défaut fictif', "Plan d'action": 'Action curative : Reprise fictive.\n\nAction corrective : À définir.' });
+      if (dec) SALE.draft['Décision'] = op('Décision', dec === 'acc' ? /Accept/ : /Corriger/);
+      await enregistrer();
+    }, decision);
+    await attendre(900);
+    return page.evaluate(() => ({ ouverte: document.getElementById('modal').style.display === 'flex' && !!document.getElementById('ncExp'), bouton: !!document.getElementById('bNcFiche'),
+      v: ['ncMet', 'ncDes', 'ncQte', 'ncDef', 'ncTrav', 'ncExp'].map((i) => document.getElementById(i)?.value) }));
+  };
+  const n1 = await nouvelleNC('cor');
+  verif('Nouvelle NC → fiche de mise en conformité ouverte d’office, préremplie', n1.ouverte && JSON.stringify(n1.v) === '["Tournage","Matrice fictive rep. 6","2","Défaut fictif","Reprise fictive.",""]', JSON.stringify(n1));
+  const av = fb.journal.length;
+  await page.click('#ncOk'); await attendre(300);
+  const msg = await page.evaluate(() => document.getElementById('toast').innerText);
+  verif('… sans date d’expédition : fiche refusée, rien d’écrit', /Date d’expédition/.test(msg) && fb.journal.length === av, msg);
+  await page.click('#ncNon');
+  const n2 = await nouvelleNC('acc');
+  verif('… NC acceptée par le client : pas d’ouverture, bouton présent sur la NC', !n2.ouverte && n2.bouton, JSON.stringify(n2));
+  verif('… référence reconnue en entier (T-123-1 ≠ T-123-10)', await page.evaluate(() => ncfContient('T-123-1_plan.pdf', 'T-123-1') && !ncfContient('T-123-10.pdf', 'T-123-1') && !ncfContient('T-123-1.pdf', 'T-123')));
+}
+
 // 5. Contrôles globaux sur tout le parcours
 // Numérotation des BL (règle du 17/12/2026) : 1er BL complet sans suffixe, 1er partiel -01, suivants -02…
 {
