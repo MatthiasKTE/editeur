@@ -4807,6 +4807,7 @@ function dessinerFiche(){
     ${k==='commandes'&&!nouveau&&peutEcrire('bl')?`<button class="btn p" id="bBL">${ico('bl')}Créer un BL</button>`:''}
     ${devisCde&&peutVoir('devis')?`<a class="btn" href="${EDITEUR}?devis=${encodeURIComponent(devisCde)}" target="_blank">${ico('ext')}Devis / ARC dans l’éditeur</a>`:''}
     ${!nouveau&&m.editeur!=='devis'&&k!=='referents'?'':''}
+    ${k==='nc'&&!nouveau&&peutEcrire('nc')&&!/^annul/i.test(txt(row.Statut))?`<button class="btn p" id="bNcFiche" title="Fiche atelier de reprise de la pièce (PDF, plan au dos)">${ico('pdf')}Fiche de mise en conformité</button>`:''}
     ${k==='nc'&&!nouveau&&peutEcrire('nc')&&!/^annul/i.test(txt(row.Statut))?`<button class="btn" id="bNcSup" style="color:var(--err)" title="Doublon, erreur de saisie… : la NC passe au statut Annulée et sort des listes et de la synthèse (retrouvable par « Afficher supprimées »)">✕ Supprimer la NC</button>`:''}
     ${!nouveau&&estAdmin()?`<a class="btn" href="https://baserow.io/database/592007/table/${t}/row/${row.id}" target="_blank" title="Ouvrir la ligne dans Baserow">Baserow ↗</a>`:''}</div></div>
   <div class="fiche${affV||devV?' aff':clV?' aff cl':''}"><div>
@@ -4825,6 +4826,8 @@ function dessinerFiche(){
   if($('bPlan'))$('bPlan').onclick=async()=>{try{await Promise.all([charger(T_PLAN),charger(T_MACH),charger(MODS.commandes.t),peutVoir('taches')?charger(MODS.taches.t).catch(()=>[]):null]);chmFormAffaire(SALE.row.id)}catch(e){toast('Erreur : '+e.message,true)}};
   if($('bRev'))$('bRev').onclick=()=>chmAfficherRevient(SALE.row.id);
   if($('bReact'))$('bReact').onclick=()=>devisReactiver(SALE.row).then(r=>{if(r){SALE.row=r;dessinerFiche()}}).catch(e=>toast('Échec : '+e.message,true));
+  if(k==='nc')prechargerMSAL();
+  if($('bNcFiche'))$('bNcFiche').onclick=()=>ncFiche(SALE.row).catch(e=>toast('Erreur : '+e.message,true));
   if($('bNcSup'))$('bNcSup').onclick=()=>ncSupprimer(SALE.row).catch(e=>toast('Échec : '+e.message,true));
   if($('bCmp'))$('bCmp').onclick=()=>comparerSST(SALE.row).catch(e=>toast('Erreur : '+e.message,true));
   if(k==='devis'&&!nouveau&&peutVoir('consult')&&!S.rows[MODS.consult.t])charger(MODS.consult.t).then(()=>{if(SALE&&SALE.k==='devis'&&SALE.id===row.id&&!Object.keys(SALE.draft).length)dessinerFiche()}).catch(()=>{});
@@ -4977,7 +4980,9 @@ async function enregistrer(){
     sc.fields.filter(f=>f.type==='link_row').forEach(f=>{delete S.prom[f.link_row_table_id]});
     if(nouveau)history.replaceState(null,'',`#/${k}/${r.id}`);
     dessinerFiche();
-  }finally{$('beEnr').disabled=false}
+    // nouvelle NC : la fiche de mise en conformité est proposée d'office (24/12/2026)
+    if(k==='nc'&&nouveau&&!ncfAccepte(r))ncFiche(r,true).catch(e=>toast('Fiche de mise en conformité : '+e.message,true));
+  }finally{if($('beEnr'))$('beEnr').disabled=false}
 }
 let ONG=0;
 async function dessinerLiees(i){
@@ -6885,6 +6890,201 @@ async function faCreerFiche(){
   $('mCorps').innerHTML=`<div style="padding:8px 0;line-height:1.7">Fiche <b>${esc(nom)}</b> ${verbe} (${pages} page${pages>1?'s':''}, ${fe.lignes.length} ligne(s), ${nb(fe.lignes.reduce((s,l)=>s+(+l.qte||0),0))} ${ach?'article(s)':'pièce(s)'}${sansVig?`, ${sansVig} sans vignette`:''}) ${lien?(ED?'et remplacée dans <b>05_Commande/Fiches atelier</b> (l’ancienne version reste dans l’historique des versions SharePoint)':'enregistrée dans <b>05_Commande/Fiches atelier</b>'):'<b>téléchargée</b> (pas d’enregistrement SharePoint)'}.<br>Tâche ${t?'mise à jour':'créée'}${echMaj?' (nouvelle échéance '+dfr(c.faDelai)+')':''} : <a href="#/taches/${r.id}" onclick="fermerModal()">${esc(txt(r['Libellé']))}</a>.${ED?'<br><b>Pensez à réimprimer la fiche pour l’atelier.</b>':''}</div>`;
   $('mPied').innerHTML=`<button class="btn" onclick="fermerModal()">Fermer</button>${lien?`<a class="btn p" href="${esc(lien)}" target="_blank">${ico('pdf')}Ouvrir la fiche</a>`:''}`;
   toast(nom+' '+verbe);await faApresCreation();
+}
+
+/* ---------- Fiche de mise en conformité d'une NC (24/12/2026, demande de Sébastien, modèle validé par Matthias) ----------
+   S'ouvre d'elle-même après l'enregistrement d'une nouvelle NC (sauf décision « Acceptée par le client ») et par le bouton
+   « Fiche de mise en conformité » de la fiche NC. Date d'expédition obligatoire, demandée ici. Recto : en-tête, délais, pièce
+   (vignette), défaut, travail à faire, « Mise en conformité par / Le » juste au-dessus du cadre Observations, en bas de page.
+   Verso : plan PDF de la pièce (pdf.js, sens de lecture respecté). Déposée dans <Dossier SharePoint>/05_Commande/Fiches atelier/
+   Fiche_<N° NC>.pdf (+ .json, relu à la réouverture) ; tâche « <affaire> – <métier> – mise en conformité <N° NC> ». */
+const NCF_METIERS=['Fraisage','Tournage','Fraisage Fil','Contrôle'];
+let NCF=null;
+const ncfAccepte=r=>/^accept/i.test(txt(r?.['Décision']));
+/* Action curative lue dans le Plan d'action (« Action curative : … ») */
+function ncfCurative(p){const m=String(p||'').match(/(?:^|\n)\s*Actions?\s+curatives?\s*:\s*([\s\S]*?)(?=\n\s*(?:Actions?\s+correctives?|Mesure|V[ée]rification|Efficacit[ée]|Commentaire|Supprimée dans Akteev)|$)/i);return m?m[1].trim():''}
+/* Le texte contient-il la référence comme un mot entier ? (15869-1 ≠ 15869-10) */
+function ncfContient(t,ref){const e=s=>norm(s).replace(/[\s_]+/g,' ').trim(),r=e(ref);if(r.length<2)return false;
+  return new RegExp('(^|[^a-z0-9])'+r.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(?![a-z0-9]|[-.][a-z0-9]*\\d)').test(e(String(t).replace(/\.(pdf|png|jpe?g)$/i,'')))}
+/* Références possibles d'une pièce, de la plus précise à la moins précise : mots avec au moins 3 chiffres */
+const ncfRefs=t=>[...new Set((String(t||'').match(/[A-Za-z0-9][A-Za-z0-9.\-]*\d[A-Za-z0-9.\-]*/g)||[]).map(x=>x.replace(/[.\-]+$/,'')).filter(x=>(x.match(/\d/g)||[]).length>=3))].sort((a,b)=>b.length-a.length);
+async function ncFiche(row,auto){
+  const cid=ids(row.Affaire)[0];if(!cid){if(!auto)toast('Rattachez d’abord la NC à une affaire.',true);return}
+  const num=txt(row['N° NC']);
+  ouvrirModal('Fiche de mise en conformité – '+num,'<div class="charge">Chargement…</div>','');$('modal').dataset.fixe='1';
+  $('modal').querySelector('.box').style.width='min(860px,96vw)';
+  const E=NCF={row,num,auto,ch:{},vig:'',plans:null,plan:'',planF:null,sp:null};
+  await Promise.all([MODS.commandes.t,MODS.clients.t,MODS.referents.t,MODS.catalogue.t,MODS.taches.t,MODS.arc.t,T_LARC,MODS.devis.t,T_LDV].map(t=>charger(t).catch(()=>[])));
+  if(NCF!==E)return;
+  const cde=(S.rows[MODS.commandes.t]||[]).find(r=>r.id===cid);if(!cde){fermerModal(true);return toast('Affaire de la NC introuvable',true)}
+  E.cde=cde;E.n=txt(cde['N° affaire']);
+  const cli=(S.rows[MODS.clients.t]||[]).find(r=>r.id===ids(cde.Client)[0]);E.client=txt(cli?.Entreprise)||txt(cde.Client);
+  const ord=(a,b)=>(+a.Ordre||0)-(+b.Ordre||0)||a.id-b.id;
+  const AR=(S.rows[MODS.arc.t]||[]).filter(a=>ids(a.Affaire).includes(cid)&&!/annul/i.test(txt(a.Statut))),DV=(S.rows[MODS.devis.t]||[]).filter(d=>ids(d.Commande).includes(cid)||ids(cde.Devis).includes(d.id));
+  const LA=(S.rows[T_LARC]||[]).filter(l=>ids(l.ARC).some(i=>AR.some(a=>a.id===i))).sort(ord),LD=(S.rows[T_LDV]||[]).filter(l=>ids(l.Devis).some(i=>DV.some(d=>d.id===i))).sort(ord);
+  const rep=l=>faNumRep(l.Rep)[0]||'';
+  E.pieces=(LA.length?LA:LD).filter(l=>!AFF_FRAIS.test(l.Description||'')).map(l=>{
+    const d=LD.find(x=>rep(l)&&rep(x)===rep(l))||LD.find(x=>norm(x.Description)===norm(l.Description))||{},t=techLue(l);
+    const des=txt(l.Description),m=des.match(/^(.*?)\s*[–—-]\s*plan\s+(\S+)/i);
+    return{rep:rep(l),des:m?m[1]:des,ref:m?m[2]:(ncfRefs(des)[0]||''),tout:des+' '+txt(l['Précisions']),mat:txt(d['Matière'])||t.mat||'',dim:txt(d.Dimensions)||t.dim||'',vig:faVig(l)||faVig(d)}});
+  // Pièce de la NC : référence citée, sinon « rep. N », sinon la seule pièce de l'affaire
+  const rp=txt(row['Repère / pièce']),R=ncfRefs(rp),nr=(rp.match(/^\s*(?:rep(?:[èe]re)?\.?\s*)?0*(\d{1,3})\s*$/i)||[])[1];
+  let i=E.pieces.findIndex(p=>R.some(r=>ncfContient(p.tout,r)));if(i<0&&nr)i=E.pieces.findIndex(p=>p.rep===nr);if(i<0&&!rp&&E.pieces.length===1)i=0;
+  const sec=txt(row.Secteur),c=E.ch;
+  c.met=NCF_METIERS.find(m=>norm(m)===norm(sec))||'';c.piece=i<0?'':String(i);c.qte=txt(row['Quantité']);
+  c.def=txt(row.Description);c.trav=ncfCurative(row["Plan d'action"]);c.exp='';c.delai='';
+  ncfPiece(E,rp);ncfDessiner();
+  ncfSP(E,true);
+}
+function ncfPiece(E,rp){const p=E.pieces[+E.ch.piece],c=E.ch;if(E.ch.piece===''||!p){c.ref=rp||'';c.des='';c.mat='';c.dim='';E.vig='';return}
+  c.ref=p.ref||(p.rep?'Rep. '+p.rep:'');c.des=p.des;c.mat=p.mat;c.dim=p.dim;E.vig=p.vig||''}
+function ncfLire(){const E=NCF;if(!E||!$('ncMet'))return;const c=E.ch;
+  for(const [k,id] of [['met','ncMet'],['piece','ncPiece'],['ref','ncRef'],['des','ncDes'],['mat','ncMat'],['dim','ncDim'],['qte','ncQte'],['def','ncDef'],['trav','ncTrav']])c[k]=$(id).value;
+  c.exp=lireDateFr($('ncExp').value)||'';c.delai=lireDateFr($('ncDelai').value)||'';if($('ncPlan'))E.plan=$('ncPlan').value}
+function ncfDessiner(){
+  const E=NCF,c=E.ch,o='<span style="color:var(--err)">*</span>',inp=(id,v)=>`<input id="${id}" value="${esc(v||'')}">`;
+  const ta=(id,v,r)=>`<textarea id="${id}" rows="${r}" style="width:100%;border:1px solid var(--trait);border-radius:7px;padding:7px 9px;margin-top:3px;resize:vertical">${esc(v||'')}</textarea>`;
+  const sp=E.sp||{},P=E.plans||[];
+  const plan=sp.etat==='ok'?faSel('ncPlan',[['','— choisir le plan —'],...P.map((f,i)=>[String(i),f.name+' ('+f.dos+')']),...(E.planF?[['fichier','Fichier choisi : '+E.planF.name]]:[]),['sans','Sans plan au dos']],E.plan)
+    :sp.etat==='charge'||!sp.etat?'<div class="mut" style="padding:7px 0">Recherche des plans dans le dossier de l’affaire…</div>'
+    :faSel('ncPlan',[['','— choisir le plan —'],...(E.planF?[['fichier','Fichier choisi : '+E.planF.name]]:[]),['sans','Sans plan au dos']],E.plan)+(sp.etat==='connexion'?'<button class="btn" id="ncCnx" style="margin-top:6px">Se connecter à Microsoft pour lire le dossier</button>':`<div class="mut" style="font-size:12px">${esc(sp.msg||'')}</div>`);
+  $('mCorps').innerHTML=`<div class="mut" style="margin-bottom:10px">Affaire <b>${esc(E.n)}</b> · ${esc(E.client)}${E.deja?' · <b>fiche déjà éditée : elle sera remplacée</b>':''}</div>
+  <div class="formU" style="padding:0">
+   ${faChamp('Date d’expédition '+o,faDate('ncExp',c.exp))}${faChamp('Délai atelier (facultatif)',faDate('ncDelai',c.delai))}
+   ${faChamp('Atelier '+o,faSel('ncMet',[['','— choisir —'],...NCF_METIERS.map(m=>[m,m])],c.met))}
+   ${faChamp('Pièce de l’affaire',faSel('ncPiece',[['','— autre / non trouvée —'],...E.pieces.map((p,i)=>[String(i),(p.rep?'Rep. '+p.rep+' – ':'')+p.des+(p.ref?' – '+p.ref:'')])],c.piece))}
+   ${faChamp('Référence',inp('ncRef',c.ref))}${faChamp('Désignation',inp('ncDes',c.des))}
+   ${faChamp('Matière',inp('ncMat',c.mat))}${faChamp('Dimensions',inp('ncDim',c.dim))}
+   ${faChamp('Quantité non conforme '+o,inp('ncQte',c.qte))}
+   ${faChamp('Vignette',`<div style="display:flex;gap:10px;align-items:center;margin-top:3px">${E.vig?`<img src="${esc(E.vig)}" style="width:64px;height:64px;object-fit:contain;border:1px solid var(--trait);border-radius:6px;background:#fff">`:'<span class="mut">Aucune</span>'}<label class="btn" style="cursor:pointer">Choisir une image<input type="file" id="ncVig" accept="image/*" style="display:none"></label></div>`)}
+   ${faChamp('Défaut constaté '+o,ta('ncDef',c.def,3),true)}${faChamp('Travail à faire '+o,ta('ncTrav',c.trav,3),true)}
+   ${faChamp('Plan imprimé au dos '+o,plan+'<label class="btn" style="cursor:pointer;margin-top:6px;display:inline-block">Choisir un autre PDF<input type="file" id="ncPlanF" accept="application/pdf" style="display:none"></label>',true)}
+  </div>`;
+  $('mPied').innerHTML=`<button class="btn" id="ncNon">${E.auto?'Plus tard':'Annuler'}</button><button class="btn p" id="ncOk">${ico('pdf')}Créer la fiche</button>`;
+  $('ncNon').onclick=()=>{NCF=null;fermerModal(true);if(E.auto)toast('Fiche non créée : bouton « Fiche de mise en conformité » sur la NC.')};
+  $('ncPiece').onchange=()=>{ncfLire();ncfPiece(E,txt(E.row['Repère / pièce']));E.vigUp=false;ncfChoisirPlan(E);ncfDessiner();ncfVignette(E)};
+  $('ncVig').onchange=async e=>{const f=e.target.files[0];if(!f)return;ncfLire();try{E.vig=await faReduireImage(f);E.vigUp=true}catch(er){toast('Image illisible',true)}ncfDessiner()};
+  $('ncPlanF').onchange=e=>{const f=e.target.files[0];if(!f)return;ncfLire();E.planF=f;E.plan='fichier';ncfDessiner()};
+  if($('ncCnx'))$('ncCnx').onclick=()=>{ncfLire();ncfSP(E,false)};
+  $('ncOk').onclick=()=>ncfCreer().catch(e=>{toast('Échec : '+e.message,true);if($('ncOk')){$('ncOk').disabled=false;$('ncOk').textContent='Créer la fiche'}});
+}
+/* Dossier SharePoint de l'affaire : plans du client (01_Demande client et ses sous-dossiers), vignettes, fiche déjà éditée */
+async function ncfSP(E,silencieux){
+  const maj=()=>{if(NCF===E&&$('ncMet')&&!E.enCours){ncfLire();ncfDessiner()}},url=String(E.cde['Dossier SharePoint']||'');
+  if(!/^https?:/.test(url)){E.sp={etat:'absent',msg:'Pas de « Dossier SharePoint » sur la commande : choisissez le plan sur votre ordinateur.'};return maj()}
+  E.sp={etat:'charge'};let j;
+  try{j=await jetonGraph(['Files.ReadWrite.All'],silencieux)}catch(e){E.sp={etat:'connexion'};return maj()}
+  try{
+    const dos=await dossierSPA(j,url),drive=dos.parentReference.driveId,D='@microsoft.graph.downloadUrl';
+    const lister=async p=>{try{return(await graph(j,`/drives/${drive}/items/${dos.id}:/${p.split('/').map(encodeURIComponent).join('/')}:/children?$top=500`)).value||[]}catch(e){if(e.status===404)return[];throw e}};
+    const plans=[];const suivre=async(p,niv)=>{const L=await lister(p);for(const f of L)if(f[D]&&/\.pdf$/i.test(f.name))plans.push({name:f.name,url:f[D],dos:p.split('/').pop()});
+      if(niv<3)for(const f of L)if(f.folder&&!/_to_delete|supprimer|obsol|archive/i.test(f.name))await suivre(p+'/'+f.name,niv+1)};
+    const [,V1,V2,FA]=await Promise.all([suivre('01_Demande client',0),lister('02_Chiffrage/Vignettes'),lister('05_Commande/Fiches atelier/Vignettes'),lister('05_Commande/Fiches atelier')]);
+    if(NCF!==E)return;
+    const o=p=>/^plans$/i.test(p.dos)?0:/renomm|non nettoy/i.test(p.dos)?2:1;plans.sort((a,b)=>o(a)-o(b)||a.name.localeCompare(b.name));
+    E.plans=plans;E.vigs=[...V2,...V1].filter(f=>f[D]&&/\.(png|jpe?g)$/i.test(f.name)).map(f=>({name:f.name,url:f[D]}));
+    E.sp={etat:'ok',j,drive,dosId:dos.id};
+    if($('ncMet'))ncfLire();
+    const js=FA.find(f=>f.name===`Fiche_${E.num}.json`&&f[D]);
+    if(js)try{const d=await fetch(js[D],{cache:'no-store'}).then(r=>r.json()),c=E.ch;E.deja=true;
+      for(const k of ['exp','delai'])if(!c[k]&&d[k])c[k]=d[k];if(!c.trav&&d.trav)c.trav=d.trav;if(!c.met&&d.met)c.met=d.met;if(!c.qte&&d.qte)c.qte=d.qte}catch(e){console.warn('fiche NC',e)}
+    if(!E.plan)ncfChoisirPlan(E);
+    if(NCF===E&&$('ncMet')&&!E.enCours)ncfDessiner();
+    await ncfVignette(E);
+  }catch(e){console.warn(e);E.sp={etat:'erreur',msg:'Dossier SharePoint illisible ('+e.message+') : choisissez le plan sur votre ordinateur.'};maj()}
+}
+function ncfChoisirPlan(E){if(E.plan==='fichier'||!E.plans)return;const R=ncfRefs(E.ch.ref);let i=-1;for(const r of R){i=E.plans.findIndex(f=>ncfContient(f.name,r));if(i>=0)break}
+  if(i<0){const p=E.pieces[+E.ch.piece];if(E.ch.piece!==''&&p?.rep)i=E.plans.findIndex(f=>new RegExp('_Rep0*'+p.rep+'(?=[_.])','i').test(f.name))}
+  E.plan=i<0?'':String(i)}
+async function ncfVignette(E){if(!E.vigs||E.vigUp)return;const p=E.pieces[+E.ch.piece],rep=E.ch.piece!==''&&p?.rep;
+  const f=E.vigs.find(f=>rep&&new RegExp('_Rep0*'+rep+'(?=[_.])','i').test(f.name))||ncfRefs(E.ch.ref).map(r=>E.vigs.find(f=>ncfContient(f.name,r))).find(Boolean);if(!f)return;
+  const av=E.ch.piece;try{const d=await fetch(f.url).then(r=>r.blob()).then(faReduireImage);if(NCF!==E||E.vigUp||E.ch.piece!==av||E.enCours)return;E.vig=d;if($('ncMet')){ncfLire();ncfDessiner()}}catch(e){console.warn('vignette',e)}}
+/* Pages d'un plan PDF en images (≈ 220 dpi sur A4) ; pdf.js applique la rotation enregistrée dans le fichier */
+async function ncfPagesPlan(buf){
+  let L=window.pdfjsLib||window['pdfjs-dist/build/pdf'];
+  if(!L){await chargerScript(LIB_PDFJS+'pdf.min.js');L=window.pdfjsLib||window['pdfjs-dist/build/pdf'];if(!L)throw new Error('lecteur PDF indisponible')}
+  L.GlobalWorkerOptions.workerSrc=LIB_PDFJS+'pdf.worker.min.js';
+  const d=await L.getDocument({data:new Uint8Array(buf)}).promise,out=[];
+  if(d.numPages>10)throw new Error('le plan choisi a '+d.numPages+' pages (10 au maximum)');
+  for(let i=1;i<=d.numPages;i++){const p=await d.getPage(i),v0=p.getViewport({scale:1}),v=p.getViewport({scale:2500/Math.max(v0.width,v0.height)});
+    const c=document.createElement('canvas');c.width=Math.round(v.width);c.height=Math.round(v.height);const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);
+    await p.render({canvasContext:x,viewport:v}).promise;out.push({data:c.toDataURL('image/jpeg',.92),w:c.width,h:c.height})}
+  return out;
+}
+async function ncfPDF(D){
+  await chargerScript(CF_JSPDF);
+  const {jsPDF}=window.jspdf,doc=new jsPDF({unit:'mm',format:'a4',compress:true}),F=await cfPolice(doc),pt=25.4/72;
+  const K=FA_METIERS[D.met].coul,R=[192,0,0],N=[0,0,0],G=[107,107,107],T=[208,208,208],FO=[240,243,248],X=14,W=182;
+  const f=(s,b,c)=>{doc.setFont(F,b?'bold':'normal');doc.setFontSize(s);doc.setTextColor(...(c||N))};
+  const cadre=(x,y,w,h,c,e)=>{doc.setDrawColor(...c);doc.setLineWidth(e*pt);doc.rect(x,y,w,h,'S')};
+  try{doc.addImage(CF_LOGO,'JPEG',X,14,24,24)}catch(e){}
+  f(24,true,R);doc.text('Mise en conformité',X+W,22,{align:'right'});
+  f(16,true);const suite=' – '+D.num,ls=doc.getTextWidth(suite);doc.text(suite,X+W,29.5,{align:'right'});doc.setTextColor(...K);doc.text(D.met,X+W-ls,29.5,{align:'right'});
+  f(22,true);doc.text(D.n,X+W,38.5,{align:'right'});f(15,true);doc.text(String(D.client||'').replace(/\s*\([^)]*\)/g,'').trim(),X+W,45.5,{align:'right'});
+  // Délais / référent
+  let y=50;doc.setFillColor(...FO);doc.rect(X,y,40,18,'F');doc.rect(X+157,y,25,9,'F');cadre(X,y,W,18,T,.5);doc.line(X,y+9,X+W,y+9);doc.line(X+40,y,X+40,y+18);doc.line(X+157,y,X+157,y+18);
+  f(10,true);doc.text('Délai atelier',X+2,y+5.8);doc.text('Expédition client',X+2,y+14.8);doc.text('Référent',X+169.5,y+5.8,{align:'center'});
+  f(15,true,[176,0,42]);if(D.delai)doc.text(frDate(D.delai),X+42,y+6.4);f(15,true);doc.text(frDate(D.exp),X+42,y+15.4);doc.text(faInitiales(D.ref_),X+169.5,y+15.4,{align:'center'});
+  // Pièce
+  y+=22;const C=[['Visuel',40],['Réf.',32],['Désignation',40],['Qté NC',16],['Matière',24],['Dimensions',30]],V=[null,D.ref,D.des,D.qte,D.mat,D.dim],H=37;
+  doc.setFillColor(...K);doc.rect(X,y,W,6.5,'F');let x=X;
+  C.forEach(([t,w],i)=>{f(10,true,[255,255,255]);doc.text(t,x+2,y+4.6);
+    if(i){let s=10,L;do{f(s,i<4);L=doc.splitTextToSize(faLisible(V[i]||''),w-4);s-=.5}while(s>=6.5&&L.length*(s+.5)*1.2*pt>H-3);const h=(s+.5)*1.2*pt;doc.text(L,x+2,y+6.5+H/2-(L.length*h)/2+h*.8,{lineHeightFactor:1.2})}
+    else if(D.vig)try{doc.addImage(D.vig.data,D.vig.fmt,x+3,y+8,34,34,undefined,'FAST')}catch(e){console.warn(e)}
+    x+=w});
+  cadre(X,y,W,6.5+H,T,.5);x=X;C.slice(0,-1).forEach(([,w])=>{x+=w;doc.line(x,y,x,y+6.5+H)});
+  y+=6.5+H+4;
+  // Bas de page fixe : Observations, et juste au-dessus la ligne de signature
+  const hO=30,yO=281-hO,yS=yO-4-13,place=yS-4-y;
+  let s=12.5,A,B,h1,h2;const bl=(t)=>{f(s,false);return doc.splitTextToSize(faLisible(t),W-6)};
+  for(;;s-=.5){A=bl(D.def);B=bl(D.trav);const l=s*1.25*pt;h1=9+A.length*l+2;h2=9+B.length*l+2;if(h1+3+h2<=place)break;if(s<=8)throw new Error('textes trop longs pour une page : raccourcissez le défaut ou le travail à faire')}
+  for(const [t,L,h,c] of [['Défaut constaté',A,h1,R],['Travail à faire',B,h2,K]]){cadre(X,y,W,h,c,1.2);f(11,true,c);doc.text(t,X+3,y+5.6);f(s,false);doc.text(L,X+3,y+8+s*pt,{lineHeightFactor:1.25});y+=h+3}
+  cadre(X,yS,W,13,[154,154,154],.6);f(13,true);doc.text('Mise en conformité par :',X+3,yS+8.2);doc.text('Le :',X+122,yS+8.2);
+  doc.setFillColor(...FO);doc.rect(X,yO,W,6.5,'F');cadre(X,yO,W,hO,[154,154,154],.6);doc.line(X,yO+6.5,X+W,yO+6.5);f(10,true);doc.text('Observations',X+2,yO+4.6);
+  // Verso : plan
+  for(const p of D.plan){const pay=p.w>p.h,w=pay?297:210,h=pay?210:297;doc.addPage('a4',pay?'landscape':'portrait');
+    const k=Math.min((w-10)/p.w,(h-15)/p.h);doc.addImage(p.data,'JPEG',(w-p.w*k)/2,5+(h-15-p.h*k)/2,p.w*k,p.h*k,undefined,'FAST')}
+  const NP=doc.getNumberOfPages();
+  for(let i=1;i<=NP;i++){doc.setPage(i);const w=doc.internal.pageSize.getWidth(),h=doc.internal.pageSize.getHeight();f(9,false,G);doc.text(`Page ${i}/${NP}`,w/2,h-(i>1?4:7),{align:'center'})}
+  if(NP>1){doc.setPage(1);f(12,true);doc.text('Plan au verso',180,290,{align:'right'});doc.setDrawColor(...N);doc.setLineWidth(2.2*pt);doc.line(182,288.5,191,288.5);doc.setFillColor(...N);doc.triangle(194,288.5,189.5,285.5,189.5,291.5,'F')}
+  doc.setProperties({title:`Mise en conformité ${D.num} ${D.n}`,author:'KTE'});
+  return{blob:doc.output('blob'),pages:NP};
+}
+async function ncfCreer(){
+  ncfLire();const E=NCF,c=E.ch,manque=[];
+  if(!c.exp)manque.push('Date d’expédition (jj/mm/aaaa)');if(!c.met)manque.push('Atelier');if(!String(c.ref+c.des).trim())manque.push('Référence ou désignation');if(!String(c.qte).trim())manque.push('Quantité non conforme');
+  if(!String(c.def).trim())manque.push('Défaut constaté');if(!String(c.trav).trim())manque.push('Travail à faire');if(!E.plan)manque.push(E.sp?.etat==='charge'?'Plan (recherche en cours, patientez)':'Plan au dos (ou « Sans plan »)');
+  if(manque.length)return toast('À renseigner : '+manque.join(', '),true);
+  E.enCours=true;const b=$('ncOk'),etape=t=>{b.disabled=true;b.textContent=t};
+  try{
+    etape('Lecture du plan…');let plan=[];
+    if(E.plan==='fichier')plan=await ncfPagesPlan(await E.planF.arrayBuffer());
+    else if(E.plan!=='sans'){const r=await fetch(E.plans[+E.plan].url);if(!r.ok)throw new Error('plan illisible (rouvrez la fenêtre)');plan=await ncfPagesPlan(await r.arrayBuffer())}
+    etape('Création du PDF…');
+    const REF=S.rows[MODS.referents.t]||[],nomR=r=>r?(txt(r['Nom complet'])||titre(MODS.referents.t,r)):'',resp=REF.find(r=>r.id===ids(E.row.Responsable)[0])||REF.find(r=>r.id===ids(E.cde['Référent KTE'])[0]);
+    const {blob,pages}=await ncfPDF({...c,num:E.num,n:E.n,client:E.client,ref_:nomR(resp),vig:await faImage(E.vig),plan});
+    const nom=`Fiche_${E.num}.pdf`;let lien='';
+    if(E.sp?.etat==='ok'){etape('Enregistrement dans SharePoint…');
+      try{const j=await jetonGraph(['Files.ReadWrite.All']),ch=x=>`/drives/${E.sp.drive}/items/${E.sp.dosId}:/05_Commande/Fiches%20atelier/${encodeURIComponent(x)}:/content?@microsoft.graph.conflictBehavior=replace`;
+        lien=(await graph(j,ch(nom),{method:'PUT',headers:{'Content-Type':'application/pdf'},body:blob})).webUrl;
+        try{await graph(j,ch(nom.replace('.pdf','.json')),{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({nc:E.num,affaire:E.n,...c,plan:E.plan==='sans'?'':E.plan==='fichier'?E.planF.name:E.plans[+E.plan].name,source:'Akteev',edition:auj()},null,1)})}catch(e){console.warn('JSON',e)}
+      }catch(e){console.warn(e);toast('SharePoint indisponible ('+e.message+') : PDF téléchargé seulement.',true)}}
+    const u=URL.createObjectURL(blob);if(!lien){const a=document.createElement('a');a.href=u;a.download=nom;document.body.appendChild(a);a.click();a.remove()}
+    let tl='';
+    if(peutEcrire('taches')){etape('Tâche…');
+      try{const tT=MODS.taches.t,CAT=S.rows[MODS.catalogue.t]||[],cat=CAT.find(x=>FA_METIERS[c.met].cat.test(txt(x.Nom))),ech=c.delai||c.exp,note=lien?'Fiche de mise en conformité : '+lien:'Fiche de mise en conformité : '+nom+' (non enregistrée dans SharePoint)';
+        const t=(await charger(tT,true)).find(r=>ids(r.Commande).includes(E.cde.id)&&txt(r['Libellé']).endsWith('mise en conformité '+E.num)&&!/annul/i.test(txt(r.Statut)));let r;
+        if(t){const n0=String(t.Notes||'');r=await api(`/rows/table/${tT}/${t.id}/?user_field_names=true`,{method:'PATCH',body:JSON.stringify({'Échéance':ech,...(n0.includes(note)?{}:{Notes:(n0.trim()?n0.trimEnd()+'\n':'')+note})})})}
+        else{const corps={'Libellé':`${E.n} – ${c.met} – mise en conformité ${E.num}`,Commande:[E.cde.id],'Échéance':ech,Notes:`${c.ref||c.des}, ${c.qte} pièce(s), expédition le ${frDate(c.exp)}. ${c.trav}\n${note}`};
+          const rf=ids(cat?.['Référent par défaut'])[0]||resp?.id||MOI;if(rf)corps['Référent']=[+rf];if(cat)corps['Type de tâche']=[cat.id];const o=sch(tT).par.Statut?.select_options?.[0];if(o)corps.Statut=o.id;
+          r=await api(`/rows/table/${tT}/?user_field_names=true`,{method:'POST',body:JSON.stringify(corps)})}
+        majRow(tT,r);majCompteurs();tl=`<br>Tâche ${t?'mise à jour':'créée'} : <a href="#/taches/${r.id}" onclick="fermerModal(true)">${esc(txt(r['Libellé']))}</a>.`}
+      catch(e){console.warn(e);tl=`<br><b style="color:var(--err)">Tâche non créée (${esc(e.message)}).</b>`}}
+    if(NCF!==E)return;NCF=null;$('mTitre').textContent=nom+' créée';
+    $('mCorps').innerHTML=`<div style="padding:8px 0;line-height:1.7">Fiche <b>${esc(nom)}</b> créée (${pages} page${pages>1?'s : imprimez en recto-verso':', sans plan au dos'}) ${lien?'et enregistrée dans <b>05_Commande/Fiches atelier</b>':'et <b>téléchargée</b> (pas d’enregistrement SharePoint)'}.${tl}</div>`;
+    $('mPied').innerHTML=`<button class="btn" onclick="fermerModal(true)">Fermer</button><a class="btn p" href="${u}" target="_blank">${ico('pdf')}Ouvrir et imprimer</a>`;
+    toast(nom+' créée');
+  }finally{E.enCours=false}
 }
 
 /* ---------- Fenêtre modale ---------- */
