@@ -183,7 +183,7 @@ def _construire(out, titre, story, aff, appro=False, K=None, versos=None, places
         fa = pymupdf.open(out); W, H = A4
         for (v, i), pno in sorted(places.items(), key=lambda x: x[1]):
             with pymupdf.open(v) as src:
-                pg = src[i]; pay = pg.rect.width > pg.rect.height
+                pg = src[i]; pg.remove_rotation(); pay = pg.rect.width > pg.rect.height   # plan enregistré tourné (24/12/2026)
                 w, h = (H, W) if pay else (W, H)
                 fa.delete_page(pno - 1); np_ = fa.new_page(pno=pno - 1, width=w, height=h)
                 np_.show_pdf_page(pymupdf.Rect(14, 14, w - 14, h - 9*mm), src, i)
@@ -195,6 +195,7 @@ def _construire(out, titre, story, aff, appro=False, K=None, versos=None, places
         for v in versos:
             with pymupdf.open(v) as src:
                 for i, pg in enumerate(src):
+                    pg.remove_rotation()   # plan enregistré tourné : sinon coupé au verso (24/12/2026)
                     pay = pg.rect.width > pg.rect.height
                     w, h = (H, W) if pay else (W, H)
                     np_ = fa.new_page(width=w, height=h)
